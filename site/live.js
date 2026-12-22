@@ -92,7 +92,7 @@
       const rows = await fetch('data/candles.csv').then((r) => r.text()).then((x) => x.trim().split('\n').slice(1).map((l) => l.split(','))).catch(() => []);
       if (key !== k) return;
       const f = rows.filter((r) => r[0] === c && r[1] === t).map((r) => ({ sym: c, tf: t, t: r[2], o: r[3], h: r[4], l: r[5], c: r[6], usd: r[7], live: r[8] }));
-      if (f.length) merge(c, t, f); else R.CH.fail = true;
+      if (f.length) merge(c, t, f); else R.CH.fail = 'net';
       R.drawChart(); setTimeout(() => { if (key === k) { key = null; R.drawChart(); } }, 15000);
     });
   };
@@ -165,18 +165,31 @@
 
   // ---- 雲端資料（強平地圖、名單）有新版就重新載入 ----
   const checkMeta = () => fetch('data/meta.json', { cache: 'no-cache' }).then((r) => r.json()).then((m) => {
-    if (metaAt && m.at !== metaAt && !(R.CH.busy && R.CH.busy())) { key = null; R.loadAll(); }
+    if (metaAt && m.at !== metaAt && !(R.CH.busy && R.CH.busy())) { key = null; R.loadAll().catch(() => {}); }
     metaAt = m.at;
   }).catch(() => {});
   checkMeta(); setInterval(checkMeta, 60000);
 
   // ---- 手機回到前景：重連、補資料 ----
-  document.addEventListener('visibilitychange', () => {
+  const back = () => {
     if (document.hidden) return;
     Object.values(sockets).forEach((s) => s.wake());
     key = null; lastTk = 0; if (R.S && document.getElementById('chart-tab').classList.contains('on')) R.drawChart();
     checkMeta();
-  });
+  };
+  document.addEventListener('visibilitychange', back); addEventListener('online', back);
 })();
-// 讓手機、電腦可以「加到主畫面／安裝」，並在沒網路時仍能打開畫面
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// 裝成 App、秒開、自動換新版：剛打開就直接換；正在用就顯示小按鈕，或等你切出去再回來時換
+if ('serviceWorker' in navigator) (() => {
+  const sw = navigator.serviceWorker, had = !!sw.controller; let touched = false, wait = false, last = Date.now();
+  addEventListener('pointerdown', () => { touched = true; }, { capture: true, once: true });
+  const go = () => location.reload();
+  sw.addEventListener('controllerchange', () => {
+    if (!had || wait) return; wait = true;
+    if (document.hidden || !touched && performance.now() < 15000) { go(); return; }
+    const b = document.createElement('button'); b.id = 'newver'; b.type = 'button'; b.textContent = '有新版本，點一下更新'; b.addEventListener('click', go); document.body.append(b);
+  });
+  addEventListener('load', () => sw.register('sw.js', { updateViaCache: 'none' }).then((r) => {
+    document.addEventListener('visibilitychange', () => { if (wait) { go(); return; } if (!document.hidden && Date.now() - last > 6e5) { last = Date.now(); r.update().catch(() => {}); } });
+  }).catch(() => {}));
+})();

@@ -42,7 +42,8 @@
   // ---------- data ----------
   // CSV → objects without code generation (d3.csvParse uses new Function, which a strict CSP blocks)
   const parseCSV = (txt) => { const rows = d3.csvParseRows(txt); const h = rows.shift() || []; return rows.map((r) => { const o = {}; h.forEach((k, i) => { o[k] = r[i] ?? ''; }); return o; }); };
-  const csv = (name) => fetch('data/' + name + '.csv', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(name); return r.text(); }).then(parseCSV);
+  let oldFiles = 0;   // how many files came from the copy kept on this device
+  const csv = (name) => fetch('data/' + name + '.csv', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(name); if (r.headers.get('X-Radar-Old')) oldFiles++; return r.text(); }).then(parseCSV);
   // ---------- top clock: today's date and time, plus how old the cloud data is ----------
   let DATA_AT = null;
   const tick = () => {
@@ -52,11 +53,12 @@
       $('asof').textContent = '資料 ' + pad(DATA_AT.getHours()) + ':' + pad(DATA_AT.getMinutes()) + '・' + (age < 1 ? '剛剛' : age < 60 ? age + ' 分鐘前' : age < 1440 ? Math.floor(age / 60) + ' 小時前' : (DATA_AT.getMonth() + 1) + '/' + DATA_AT.getDate()); }
   };
   tick(); setInterval(tick, 1000);
+  let again_ = null;
   const loadAll = async () => {
+    oldFiles = 0; clearTimeout(again_);
     const meta = await fetch('data/meta.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
     if (meta && meta.at) {
-      const t = new Date(meta.at), age = Math.round((Date.now() - t) / 6e4);
-      DATA_AT = t; tick();
+      const last = store.get('dataAt', null); DATA_AT = new Date(last && !D.hot ? last : meta.at); tick();
     }
     const [hot, mtf, liqsheet, liqmap] = await Promise.all(['hot', 'mtf', 'liqsheet', 'liqmap'].map(csv));
     const coins = await csv('coins').catch(() => []);
@@ -70,6 +72,9 @@
     route();
     const [candles, heat, liqreal, lsr] = await Promise.all(['candles', 'heat', 'liqreal', 'lsr'].map((x) => (LIVE && x === 'candles' ? D.candles : csv(x).catch(() => []))));
     Object.assign(D, LIVE ? { heat, liqreal, lsr } : { candles, heat, liqreal, lsr });   // live candles may have arrived while these files were loading: never put the old list back
+    // the time in the header must never be newer than the data: if any file is the kept copy, show the time of the last complete load and try again soon
+    if (meta && meta.at) { if (!oldFiles) store.set('dataAt', meta.at); const at = oldFiles ? store.get('dataAt', null) || meta.at : meta.at; DATA_AT = new Date(at); tick(); }
+    if (oldFiles) again_ = setTimeout(() => { if (!(CH.busy && CH.busy())) loadAll().catch(() => {}); }, 60000);
     drawChart();
   };
 
@@ -485,7 +490,7 @@
     const info = D.liqsheet.find((r) => r.symbol === coin) || coinOf(coin);
     const bins = D.liqmap.filter((r) => r.sym === coin).map((r) => ({ p: n(r.price), l: n(lay ? r['long_new' + lay] : r.long) || 0, s: n(lay ? r['short_new' + lay] : r.short) || 0, L: n(r.long) || 0, S: n(r.short) || 0 })).sort((a, b) => a.p - b.p);
     const cd = D.candles.filter((r) => r.sym === coin && r.tf === tf).map((r) => ({ t: n(r.t), o: n(r.o), h: n(r.h), l: n(r.l), c: n(r.c), v: n(r.usd), live: r.live === '1' })).sort((a, b) => a.t - b.t);
-    if (!info || !cd.length) { box.appendChild(el('p', 'empty', LIVE && !CH.fail ? 'K 線載入中…' : '這個幣在這個時區抓不到 K 線資料。')); ov.textContent = ''; return; }
+    if (!info || !cd.length) { box.appendChild(el('p', 'empty', navigator.onLine === false || (LIVE && CH.fail === 'net') ? '現在連不上行情，連上後會自動載入 K 線。' : LIVE && !CH.fail ? 'K 線載入中…' : '這個幣在這個時區抓不到 K 線資料。')); ov.textContent = ''; return; }
     const heat = S.heatOn && D.heat ? D.heat.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), l: n(r.long), s: n(r.short) })) : [];
     const real = S.dots && D.liqreal ? D.liqreal.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), side: r.side, u: n(r.usd) })) : [];
     let px = LIVE ? cd[cd.length - 1].c : n(info.price); const bar = TFMS[tf];
@@ -1229,22 +1234,23 @@
       : S.sort === 'major' ? (a, b) => byMajor(a.symbol, b.symbol) : (a, b) => n(b.score) - n(a.score));
     const top = Math.max(1, ...D.hot.map((r) => n(r.score)));
     if (!rows.length) { $('cards-more').hidden = true; $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣'; box.appendChild(el('p', 'empty', S.f === 'fav' ? '還沒有收藏。在卡片上按「☆ 收藏」。' : '目前沒有符合的幣。')); return; }
-    const all = rows.length; if (all > S.max) rows = rows.slice(0, S.max);
-    $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣，符合 ' + all + ' 個';
+    const all = rows.length, rows0 = rows.filter((r) => r.reasons).length; if (all > S.max) rows = rows.slice(0, S.max);
+    $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣，有狀況的 ' + rows0 + ' 個' + (all > rows0 ? '，其他 ' + (all - rows0) + ' 個' : '');
     $('cards-more').hidden = all <= S.max; $('cards-more').textContent = '再顯示 ' + Math.min(30, all - S.max) + ' 個（還有 ' + (all - S.max) + ' 個）';
     rows.forEach((r) => {
-      const c = el('article', 'card' + (r.reasons.includes('★') ? ' star' : ''));
+      const quiet = !r.reasons, c = el('article', 'card' + (quiet ? ' slim' : r.reasons.includes('★') ? ' star' : ''));
       const row = el('div', 'crow');
       const lv = coinOf(r.symbol) || r, pxe = el('span', 'px', fp(n(lv.price))), che = el('span', 'chg ' + ud(n(lv.chg24)), pct(100 * n(lv.chg24)));
       pxe.dataset.px = r.symbol; che.dataset.chg = r.symbol; row.append(el('h3', null, r.symbol), pxe, che);
+      const fav = (long) => { const on = S.fav.has(r.symbol), f = el('button', 'fav', long ? (on ? '★ 已收藏' : '☆ 收藏') : on ? '★' : '☆'); f.type = 'button'; if (!long) f.setAttribute('aria-label', (on ? '取消收藏 ' : '收藏 ') + r.symbol); f.setAttribute('aria-pressed', on ? 'true' : 'false'); f.addEventListener('click', () => toggleFav(r.symbol)); return f; };
+      const go_ = () => { const g = el('button', 'go', canChart(r.symbol) ? '看圖 →' : '看多時區 →'); g.type = 'button'; g.addEventListener('click', () => openCoin(r.symbol)); return g; };
+      if (quiet) { const a = el('div', 'acts'); a.append(fav(false), go_()); row.append(a); c.append(row); box.appendChild(c); return; }   // nothing going on: one line is enough
       const sc = el('div', 'score'); const bar = el('div', 'bar'); const fill = el('i'); fill.style.width = Math.round(100 * n(r.score) / top) + '%'; bar.appendChild(fill);
       sc.append(el('span', null, '分數 ' + n(r.score).toFixed(1)), bar);
       const tfs = el('div', 'tfs'); String(r.tf_flags || '00000').split('').forEach((f, i) => tfs.appendChild(el('span', f === '1' ? 'on' : '', TFS[i])));
       sc.appendChild(tfs);
       const acts = el('div', 'acts');
-      const g = el('button', 'go', canChart(r.symbol) ? '看圖 →' : '看多時區 →'); g.type = 'button'; g.addEventListener('click', () => openCoin(r.symbol));
-      const f = el('button', 'fav', S.fav.has(r.symbol) ? '★ 已收藏' : '☆ 收藏'); f.type = 'button'; f.setAttribute('aria-pressed', S.fav.has(r.symbol) ? 'true' : 'false'); f.addEventListener('click', () => toggleFav(r.symbol));
-      acts.append(g, f);
+      acts.append(go_(), fav(true));
       c.append(row, sc, tagList(r.reasons, 2), advBox(r.reasons, 1), acts);
       box.appendChild(c);
     });
@@ -1277,7 +1283,7 @@
         const d = el('div', 'cell'); d.style.background = cellBg(n(r.ret), t);
         if (r.labels && r.labels.includes('★')) d.style.boxShadow = 'inset 0 0 0 2px var(--hot)';
         d.append(el('b', null, pct(100 * n(r.ret), 2)));
-        if (r.labels) d.append(el('small', null, r.labels));
+        if (r.labels) { d.title = r.labels; r.labels.split('、').forEach((x) => d.append(el('small', null, x.replace(/ z\s*[-−+]?[\d.]+/, '')))); }   // one short line each; the full text shows on hover
         td.appendChild(d);
       });
     });
@@ -1313,6 +1319,10 @@
     e.detail.setRows('#cards', D.hot.map((r) => ({ '幣': r.symbol, '價格': r.price, '24h 漲跌': pct(100 * n(r.chg24)), '分數': r.score, '狀況': r.reasons, '怎麼做': advise(r.reasons).name + '：' + advise(r.reasons).lines.join(' ') })));
   });
 
-  loadAll().catch((err) => { const l = $('load'); if (l) l.textContent = '資料載入失敗，請重新整理。（' + err.message + '）'; });
+  // first load: keep trying by itself, and offer a button
+  const first = () => loadAll().catch(() => { const l = $('load'); if (!l) return; const b = el('button', 'morebtn', '再試一次'); b.type = 'button'; let done = false;
+    const again = () => { if (done) return; done = true; clearTimeout(t); window.removeEventListener('online', again); l.textContent = '資料載入中…'; first(); }; const t = setTimeout(again, 10000);
+    b.addEventListener('click', again); window.addEventListener('online', again); l.replaceChildren(el('p', null, navigator.onLine === false ? '現在沒有網路，連上後會自動載入。' : '資料暫時連不上，會自動再試。'), b); });
+  first();
   window.RADAR = { levels, bigLevels, nyOff, sesOf, D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, headChg, renderPick, fp, pct, n };
 }

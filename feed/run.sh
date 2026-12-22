@@ -3,6 +3,7 @@
 set -u
 PAGES_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"   # 網址跟著 repo 走，改名也不用改程式
 rm -rf out && mkdir -p out && cp -r site/. out/
+python3 feed/stamp_sw.py out || exit 1
 for try in 1 2; do
   rm -rf new; timeout 600 python3 feed/okx_feed.py new > feed.log 2>&1
   if [ -s new/meta.json ] && [ "$(wc -l < new/hot.csv)" -gt 1 ] && [ "$(wc -l < new/candles.csv)" -gt 100 ]; then
