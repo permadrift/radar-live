@@ -4,7 +4,15 @@
   const RED = '#ec4647', BLUE = '#338ced';
   const TFS = ['5m', '15m', '1h', '4h', '1d'];
   const LIVE = !!window.RADAR_LIVE;   // 即時網頁版：可直接連 OKX，任何幣都能看圖
-  const TFMS = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '1h': 36e5, '4h': 144e5, '1d': 864e5 };
+  // every candle length the chart can show: [id, length, label on the bar, name in the list]; '1mo' is a month ('1m' is a minute)
+  const TFL = [['1m', 6e4, '1m', '1 分鐘'], ['3m', 18e4, '3m', '3 分鐘'], ['5m', 3e5, '5m', '5 分鐘'], ['15m', 9e5, '15m', '15 分鐘'], ['30m', 18e5, '30m', '30 分鐘'],
+    ['1h', 36e5, '1h', '1 小時'], ['2h', 72e5, '2h', '2 小時'], ['4h', 144e5, '4h', '4 小時'], ['6h', 216e5, '6h', '6 小時'], ['12h', 432e5, '12h', '12 小時'],
+    ['1d', 864e5, '1D', '1 天'], ['2d', 1728e5, '2D', '2 天'], ['3d', 2592e5, '3D', '3 天'], ['1w', 6048e5, '週', '週線'], ['1mo', 31 * 864e5, '月', '月線'], ['3mo', 92 * 864e5, '季', '季線']];
+  const TFMS = Object.fromEntries(TFL.map((x) => [x[0], x[1]])), TFN = Object.fromEntries(TFL.map((x) => [x[0], x[2]])), isD = (tf) => TFMS[tf] >= 864e5;
+  // when this candle closes (months are not all the same length)
+  const barEnd = (t, tf) => { if (tf !== '1mo' && tf !== '3mo') return t + TFMS[tf]; const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + (tf === '1mo' ? 1 : 3), 1); };
+  // date of a day-or-longer candle: they start at 00:00 UTC (8:00 in Taiwan), so read the date in UTC; weeks and months also show the year
+  const fday = (t, tf) => { const d = new Date(+t), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, w = TFMS[tf] >= 6048e5; return tf === '1mo' ? y + '/' + m : tf === '3mo' ? y + ' 第' + Math.ceil(m / 3) + '季' : (w ? y + '/' : '') + m + '/' + d.getUTCDate(); };
   const $ = (id) => document.getElementById(id);
   const n = (v) => (v === '' || v == null ? NaN : +v);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -14,10 +22,10 @@
   const ud = (v) => (v > 0 ? 'u' : v < 0 ? 'd' : '');
   const fp = (v) => (isFinite(v) ? d3.format(',.6~g')(v) : '—');
   const pad = (x) => String(x).padStart(2, '0');
-  const ft = (t, tf) => { const d = new Date(+t); return (d.getMonth() + 1) + '/' + d.getDate() + (tf === '1d' ? '' : ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())); };
+  const ft = (t, tf) => { if (isD(tf)) return fday(t, tf); const d = new Date(+t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const WK = '日一二三四五六';
-  const fdt = (t, tf) => { const d = new Date(+t); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WK[d.getDay()] + '）' + (tf === '1d' ? '' : ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())); };
-  const ftick = (t, tf) => { const d = new Date(+t); return tf === '1d' || (d.getHours() === 0 && d.getMinutes() === 0) ? (d.getMonth() + 1) + '/' + d.getDate() : pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const fdt = (t, tf) => { const d = new Date(+t); if (isD(tf)) return fday(t, tf) + (tf === '1w' ? ' 起一週' : TFMS[tf] > 6048e5 ? '' : '（' + WK[d.getUTCDay()] + '）'); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WK[d.getDay()] + '） ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const ftick = (t, tf, far) => { const d = new Date(+t); if (far) return d.getMonth() ? (d.getMonth() + 1) + '月' : String(d.getFullYear()); return isD(tf) || (d.getHours() === 0 && d.getMinutes() === 0) ? (d.getMonth() + 1) + '/' + d.getDate() : pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const press = (box, attr, val) => box.querySelectorAll('button[data-' + attr + ']').forEach((b) => b.setAttribute('aria-pressed', b.dataset[attr] === String(val) ? 'true' : 'false'));
 
   // ---------- major coins first (rough market-cap order), then 24h volume ----------
@@ -194,16 +202,32 @@
     else p.appendChild(el('p', 'hint', '這個幣現在沒有異常訊號。'));
     w.appendChild(p);
   };
-  if (!LIVE && S.tf === '1m') S.tf = '1h';
+  if (!TFMS[S.tf] || !LIVE && !TFS.includes(S.tf)) S.tf = '1h';
   document.querySelectorAll('[data-live]').forEach((x) => { x.hidden = !LIVE; });
-  press($('seg-tf'), 'tf', S.tf);
-  $('seg-tf').addEventListener('click', (e) => { const b = e.target.closest('button[data-tf]'); if (!b) return; S.tf = b.dataset.tf; store.set('tf', S.tf); press($('seg-tf'), 'tf', S.tf); drawChart(); });
+  // ---------- time frames: the bar shows the ones you starred; ▾ opens the full list ----------
+  const TFDEF = ['1m', '5m', '15m', '1h', '4h', '1d'], tfAll = TFL.filter((x) => LIVE || TFS.includes(x[0]));
+  const pins = () => { const a = store.get('tfs', null), r = tfAll.map((x) => x[0]).filter((t) => (Array.isArray(a) ? a : TFDEF).includes(t)); return r.length ? r : tfAll.map((x) => x[0]).filter((t) => TFDEF.includes(t)); };
+  const tfBar = () => {
+    const box = $('seg-tf'), P = pins(), show = tfAll.map((x) => x[0]).filter((t) => P.includes(t) || t === S.tf);   // the one on screen is always in the bar
+    if (box.dataset.k !== show.join()) { box.dataset.k = show.join(); box.replaceChildren(...show.map((t) => { const b = el('button', null, TFN[t]); b.type = 'button'; b.dataset.tf = t; b.setAttribute('aria-label', TFL.find((x) => x[0] === t)[3]); return b; })); }
+    press(box, 'tf', S.tf); const on = box.querySelector('[aria-pressed=true]'); if (on) { const l = on.offsetLeft - box.offsetLeft; if (l < box.scrollLeft || l + on.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = l - box.clientWidth / 2 + on.offsetWidth / 2; }
+  };
+  const tfList = () => { const P = pins(), box = $('tfp-list'); box.replaceChildren();
+    [['分鐘', 0, 36e5], ['小時', 36e5, 864e5], ['日線以上', 864e5, 1e12]].forEach(([h, a, b]) => { const g = tfAll.filter((x) => x[1] >= a && x[1] < b); if (!g.length) return; box.append(el('h4', null, h)); const w = el('div', 'tfg');
+      g.forEach(([t, , , name]) => { const c = el('span', 'tfc'), go = el('button', 'tfn', name), st = el('button', 'tfs-star', P.includes(t) ? '★' : '☆'); go.type = st.type = 'button'; go.dataset.go = t; st.dataset.pin = t; go.setAttribute('aria-pressed', t === S.tf ? 'true' : 'false'); st.setAttribute('aria-pressed', P.includes(t) ? 'true' : 'false'); st.setAttribute('aria-label', '把' + name + '放到上排'); c.append(go, st); w.append(c); }); box.append(w); }); };
+  const setTf = (t) => { if (!TFMS[t]) return; S.tf = t; store.set('tf', t); tfBar(); drawChart(); };
+  tfBar(); $('tf-more').hidden = !LIVE;
+  $('seg-tf').addEventListener('click', (e) => { const b = e.target.closest('button[data-tf]'); if (b) setTf(b.dataset.tf); });
+  $('tfp').addEventListener('click', (e) => { const g = e.target.closest('[data-go]'), p = e.target.closest('[data-pin]');
+    if (g) { popClose(); setTf(g.dataset.go); return; }
+    if (p) { const t = p.dataset.pin, P = pins(); if (P.includes(t) && P.length === 1) { $('tfp-msg').textContent = '上排至少要留一個。'; return; } $('tfp-msg').textContent = ''; store.set('tfs', P.includes(t) ? P.filter((x) => x !== t) : [...P, t]); tfBar(); const y = $('tfp').scrollTop; tfList(); $('tfp').scrollTop = y; return; }
+    if (e.target.closest('#tfp-def')) { store.set('tfs', TFDEF); $('tfp-msg').textContent = ''; tfBar(); tfList(); } });
   // ---------- layers panel: everything that can be shown on the chart, and templates ----------
   const narrow = window.matchMedia('(max-width:899px),(max-height:560px)');
-  const HOME = ['lay', 'dr-more', 'dr-pal'].map((id) => { const e = $(id), m = document.createComment(id); e.before(m); return [e, m]; });
-  const sheetOn = () => { $('shade').hidden = !(narrow.matches && (!$('lay').hidden || !$('dr-pal').hidden || $('dr-more').classList.contains('open'))); };
+  const HOME = ['lay', 'tfp', 'dr-more', 'dr-pal'].map((id) => { const e = $(id), m = document.createComment(id); e.before(m); return [e, m]; });
+  const sheetOn = () => { $('shade').hidden = !(narrow.matches && (!$('lay').hidden || !$('tfp').hidden || !$('dr-pal').hidden || $('dr-more').classList.contains('open'))); };
   const dock = () => { HOME.forEach(([e, m]) => { e.removeAttribute('style'); if (narrow.matches) $('sheet').append(e); else m.after(e); }); sheetOn(); };
-  const popClose = () => { $('lay').hidden = true; $('lay-btn').setAttribute('aria-expanded', 'false'); $('dr-more').classList.remove('open'); $('dr-more-b').setAttribute('aria-expanded', 'false'); };
+  const popClose = () => { $('tfp').hidden = true; $('tf-more').setAttribute('aria-expanded', 'false'); $('lay').hidden = true; $('lay-btn').setAttribute('aria-expanded', 'false'); $('dr-more').classList.remove('open'); $('dr-more-b').setAttribute('aria-expanded', 'false'); };
   // open a panel next to its button, on the side with more room
   const place = (pop, btn) => {
     pop.scrollTop = 0; if (narrow.matches) return;   // phones: the style sheet puts it at the bottom of the screen
@@ -230,10 +254,11 @@
     PRE.forEach(([n, v]) => chip(n, v)); tpls().forEach((t, i) => chip(t.n, t.v, i));
   };
   const saveLay = () => { Object.keys(LAY).forEach((k) => store.set(k, S[LAY[k]])); store.set('strip', S.strip); };
-  const useTpl = (v) => { Object.keys(LAY).forEach((k) => { S[LAY[k]] = v[k]; }); S.strip = v.strip; S.layer = v.layer; if (v.tf) { S.tf = v.tf; store.set('tf', S.tf); press($('seg-tf'), 'tf', S.tf); }
+  const useTpl = (v) => { Object.keys(LAY).forEach((k) => { S[LAY[k]] = v[k]; }); S.strip = v.strip; S.layer = v.layer; if (v.tf) { S.tf = v.tf; store.set('tf', S.tf); tfBar(); }
     if (v.col && Object.keys(v.col).length) { Object.assign(TCOL, v.col); store.set('toolColor', TCOL); } if (v.sty && Object.keys(v.sty).length) { Object.assign(TSTY, v.sty); store.set('toolStyle', TSTY); } saveLay(); drUI(); layUI(); drawChart(); };
   $('lay-btn').addEventListener('click', () => { const on = $('lay').hidden; popClose(); $('dr-pal').hidden = true; if (on) { layUI(); $('lay-msg').textContent = ''; $('lay').hidden = false; $('lay-btn').setAttribute('aria-expanded', 'true'); place($('lay'), $('lay-btn')); } });
-  $('lay-x').addEventListener('click', popClose); $('dr-more-x').addEventListener('click', popClose);
+  $('tf-more').addEventListener('click', () => { const on = $('tfp').hidden; popClose(); $('dr-pal').hidden = true; if (on) { tfList(); $('tfp-msg').textContent = ''; $('tfp').hidden = false; $('tf-more').setAttribute('aria-expanded', 'true'); place($('tfp'), $('tf-more')); } });
+  $('lay-x').addEventListener('click', popClose); $('tfp-x').addEventListener('click', popClose); $('dr-more-x').addEventListener('click', popClose);
   const allClose = () => { popClose(); $('dr-pal').hidden = true; };
   $('shade').addEventListener('click', allClose);
   narrow.addEventListener('change', () => { allClose(); dock(); });
@@ -244,7 +269,7 @@
   $('tpl-form').addEventListener('submit', (e) => { e.preventDefault(); const n = $('tpl-n').value.trim().slice(0, 12), a = tpls(), i = a.findIndex((x) => x.n === n); if (!n) { $('lay-msg').textContent = '先幫範本取個名字。'; $('tpl-n').focus(); return; }
     if (PRE.some(([q]) => q === n)) { $('lay-msg').textContent = '「' + n + '」是內建的名字，換一個。'; return; } if (i < 0 && a.length >= 12) { $('lay-msg').textContent = '最多存 12 個，先刪掉一個。'; return; }
     const v = { ...nowTpl(), tf: S.tf, col: { ...TCOL }, sty: JSON.parse(JSON.stringify(TSTY)) }; if (i >= 0) a[i].v = v; else a.push({ n, v }); store.set('tpl', a); $('tpl-n').value = ''; $('tpl-n').blur(); layUI(); $('lay-msg').textContent = (i >= 0 ? '已更新' : '已存成') + '「' + n + '」。'; });
-  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#lay,#lay-btn,#dr-more,#dr-more-b,#shade')) popClose(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#lay,#lay-btn,#tfp,#tf-more,#dr-more,#dr-more-b,#shade')) popClose(); }, true);
   // view state (kept while coin+tf stay the same): time window [a,b], price range when not auto-fit
   const VW = { key: null, a: 0, b: 0, auto: true, lo: 0, hi: 0 };
   const autoBtn = () => { const b = $('z-auto'); if (b) b.setAttribute('aria-pressed', VW.auto ? 'true' : 'false'); };
@@ -420,7 +445,7 @@
     e.target.blur(); renderPos(); if (CH.redraw) CH.redraw(); }));
 
   // ---------- backup: move favourites, drawings and settings to another device or address ----------
-  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|tags|sess|lvl|slv|wml|nyl|strip|tpl)$/;
+  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|tags|sess|lvl|slv|wml|nyl|strip|tpl|tfs)$/;
   $('bk-out').addEventListener('click', () => {
     const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (KEEP.test(k)) o[k] = localStorage.getItem(k); }
     const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'radar', v: 1, data: o })], { type: 'application/json' })); a.download = 'radar-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -491,19 +516,19 @@
     const bins = D.liqmap.filter((r) => r.sym === coin).map((r) => ({ p: n(r.price), l: n(lay ? r['long_new' + lay] : r.long) || 0, s: n(lay ? r['short_new' + lay] : r.short) || 0, L: n(r.long) || 0, S: n(r.short) || 0 })).sort((a, b) => a.p - b.p);
     const cd = D.candles.filter((r) => r.sym === coin && r.tf === tf).map((r) => ({ t: n(r.t), o: n(r.o), h: n(r.h), l: n(r.l), c: n(r.c), v: n(r.usd), live: r.live === '1' })).sort((a, b) => a.t - b.t);
     if (!info || !cd.length) { box.appendChild(el('p', 'empty', navigator.onLine === false || (LIVE && CH.fail === 'net') ? '現在連不上行情，連上後會自動載入 K 線。' : LIVE && !CH.fail ? 'K 線載入中…' : '這個幣在這個時區抓不到 K 線資料。')); ov.textContent = ''; return; }
-    const heat = S.heatOn && D.heat ? D.heat.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), l: n(r.long), s: n(r.short) })) : [];
-    const real = S.dots && D.liqreal ? D.liqreal.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), side: r.side, u: n(r.usd) })) : [];
+    const heat = S.heatOn && D.heat && TFMS[tf] <= 864e5 ? D.heat.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), l: n(r.long), s: n(r.short) })) : [];
+    const real = S.dots && D.liqreal && TFMS[tf] <= 864e5 ? D.liqreal.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), side: r.side, u: n(r.usd) })) : [];
     let px = LIVE ? cd[cd.length - 1].c : n(info.price); const bar = TFMS[tf];
     const W = box.clientWidth || 360, H = box.clientHeight || 420; lastW = W; lastH = H;
     const phone = W < 520, compact = W < 640 || H < 360;   // compact: short legend
     const mw = !bins.length || !S.strip ? 0 : S.strip === 2 ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : S.strip === 1 ? Math.max(28, Math.round(W * (phone ? 0.08 : 0.07))) : Math.max(20, Math.round(W * S.strip)), ax = phone ? 54 : 64, cw = W - mw - ax, mt = (H < 360 ? 28 : 40) + (S.ema ? 15 : 0), mb = 22;
-    const lsPer = tf === '1m' || tf === '5m' || tf === '15m' ? '5m' : '1H';
-    const lsr = S.lsOn && D.lsr ? D.lsr.filter((r) => r.sym === coin && r.period === lsPer).map((r) => ({ t: n(r.t), a: n(r.acct), p: n(r.top_pos) })).sort((a, b) => a.t - b.t) : [];
+    const lsPer = bar <= 9e5 ? '5m' : '1H';   // the ratio and the heat map only cover some days: on week and month charts they would be a sliver
+    const lsr = S.lsOn && D.lsr && bar <= 864e5 ? D.lsr.filter((r) => r.sym === coin && r.period === lsPer).map((r) => ({ t: n(r.t), a: n(r.acct), p: n(r.top_pos) })).sort((a, b) => a.t - b.t) : [];
     const lsH = lsr.length ? Math.round((H - mt - mb) * 0.17) : 0;
     const volH = Math.round((H - mt - mb) * (lsH ? 0.11 : 0.15)), pBot = H - mb - volH - lsH - 6;
     const lsTop = pBot + 22, lsBot = pBot + lsH - 2;
     const yl = d3.scaleLinear().range([lsBot, lsTop]);
-    const nv = Math.max(36, Math.min(160, Math.round(cw / (phone ? 5.4 : 6.6) * (tf === '1d' ? 0.75 : 1))));
+    const nv = Math.max(36, Math.min(160, Math.round(cw / (phone ? 5.4 : 6.6) * (isD(tf) ? 0.75 : 1))));
     const first = cd[Math.max(0, cd.length - nv)];
     let lastT = cd[cd.length - 1].t; const def = [first.t - bar, lastT + bar * Math.max(4, Math.ceil(62 * nv / (cw - 62)) + 1)];   // room to the right of the last candle for the names of the levels
     const key = coin + '|' + tf;
@@ -646,16 +671,16 @@
       CH.stats = { cw, candles: vis.length, painted: (CH.stats ? CH.stats.painted : 0) + 1 };
     };
     // time left until this candle closes
-    const left = () => { const L = cd[cd.length - 1], r = Math.floor((L.t + bar - Date.now()) / 1000); if (r < 0 || r > bar / 1000) return null; const h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60); return h ? pad(h) + ':' + pad(m) + ':' + pad(r % 60) : pad(m) + ':' + pad(r % 60); };
+    const left = () => { const L = cd[cd.length - 1], r = Math.floor((barEnd(L.t, tf) - Date.now()) / 1000); if (r < 0 || r > bar / 1000) return null; if (r >= 172800) return Math.floor(r / 86400) + '天' + Math.floor(r % 86400 / 3600) + '時'; const h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60); return h ? pad(h) + ':' + pad(m) + ':' + pad(r % 60) : pad(m) + ':' + pad(r % 60); };
     let nowH = 18, nowK = '', sesN = 0; const cdT = setInterval(() => { if (!svg.node().isConnected) { clearInterval(cdT); return; } const e = gNow.select('.nowcd'), v = left(); if (!e.empty() && v) e.text(v); }, 1000);
     let LV = { day: [], ses: [], ny: [] }, lvK = '', BIG = [], bigK = '';
     const getLv = () => {
       const dr = S.wml && window.RADAR_1d ? window.RADAR_1d(coin) : null, dk = dr ? dr.at + '|' + dr.length + '|' + Math.floor(Date.now() / DAY) : ''; if (dk !== bigK) { bigK = dk; BIG = dr ? bigLevels(dr, Date.now()) : []; }
-      if (!S.lvl && !S.slv && !S.nyl || tf === '1d') return LV = { day: [], ses: [], ny: [] };
+      if (!S.lvl && !S.slv && !S.nyl || isD(tf)) return LV = { day: [], ses: [], ny: [] };
       const rows = window.RADAR_15m ? window.RADAR_15m(coin) : D.candles.filter((r) => r.sym === coin && r.tf === '15m').map((r) => ({ t: n(r.t), o: n(r.o), h: n(r.h), l: n(r.l) })).sort((a, b) => a.t - b.t);
       if (!rows || !rows.length) return LV; const now = Date.now(), k = rows.length + '|' + rows[rows.length - 1].t + '|' + rows.at + '|' + px + '|' + Math.floor(now / 6e4); if (k !== lvK) { lvK = k; LV = levels(rows, px, now); } return LV;
     };
-    const lvShow = () => [...(S.lvl ? LV.day : []), ...(S.wml ? BIG : []), ...(S.nyl && bar <= 36e5 ? LV.ny : []), ...(S.slv ? LV.ses : [])];
+    const lvShow = () => [...(S.lvl ? LV.day : []), ...(S.wml && bar < 6048e5 ? BIG : []), ...(S.nyl && bar <= 36e5 ? LV.ny : []), ...(S.slv ? LV.ses : [])];
     const lineEnd = () => Math.min(cw, zx(lastT + bar));
     // numbers, time axis, session ribbon and ratio lines are painted too: rebuilding them as page elements on every frame made phones stutter
     const type = (g, size, w, col, al) => { g.font = `${w} ${size}px ${COL.f}`; g.fillStyle = col; g.textAlign = al; };
@@ -676,9 +701,9 @@
       const out = []; g.save(); type(g, 11, 400, COL.mute, 'left');
       for (const v of yt) { const y = zy(v); if (busy.some((b) => Math.abs(b - y) < 16)) continue; const t = fp(v); g.fillText(t, cw + 6, y + 3.6); out.push({ x: cw + 6, y, t }); }
       // time axis: the first tick and every new day show the date
-      let prev = null; g.textAlign = 'center'; const y0 = H - mb;
-      for (const d of zx.ticks(Math.max(3, Math.floor(cw / (phone ? 62 : 74))))) {
-        const day = d.getMonth() * 32 + d.getDate(), l = ftick(+d, tf), t = prev === null && !l.includes('/') && tf !== '1d' ? (d.getMonth() + 1) + '/' + d.getDate() + ' ' + l : l; prev = day;
+      let prev = null; g.textAlign = 'center'; const y0 = H - mb, tk = zx.ticks(Math.max(3, Math.floor(cw / (phone ? 62 : 74)))), far = tk.length > 1 && tk[1] - tk[0] > 20 * 864e5;   // months apart: show year and month
+      for (const d of tk) {
+        const day = d.getMonth() * 32 + d.getDate(), l = ftick(+d, tf, far), t = prev === null && !l.includes('/') && !isD(tf) ? (d.getMonth() + 1) + '/' + d.getDate() + ' ' + l : l; prev = day;
         const x = zx(d), w = t.length * 3; if (x < w || x > cw + ax - w) continue;
         g.fillStyle = COL.line; g.fillRect(Math.round(x * dpr) / dpr, y0, 1, 4); g.fillStyle = COL.mute; g.fillText(t, x, y0 + 15);
       }
@@ -975,7 +1000,7 @@
     };
     // magnet: jump to the nearest open/high/low/close of the candle under the finger, or to the last price
     const snap = (t, p, touch) => {
-      if (!S.mag) return p; const k = vis.find((q) => t >= q.t && t < q.t + bar); const c = k ? [k.h, k.l, k.o, k.c] : []; c.push(px);
+      if (!S.mag) return p; const k = vis.find((q) => t >= q.t && t < barEnd(q.t, tf)); const c = k ? [k.h, k.l, k.o, k.c] : []; c.push(px);
       const best = d3.least(c, (v) => Math.abs(pY(v) - pY(p))); return Math.abs(pY(best) - pY(p)) <= (touch ? 12 : 8) ? best : p;
     };
     const DRG = { h: null, d: null, t0: 0, p0: 0, orig: null };
@@ -984,8 +1009,8 @@
     const legend = (k, p) => {
       const ch = k.c / k.o - 1, cl = ch >= 0 ? 'u' : 'd';
       const l1 = el('div', 'l1');
-      if (compact) l1.append(el('span', 'sym', `${ft(k.t, tf)}·${tf}${k.live ? '未收' : ''}`), ' 收', V(fp(k.c), cl), V(pct(100 * ch, 2), cl));
-      else l1.append(el('span', 'sym', `${coin} · ${tf}${k.live ? '（未收）' : ''}`), el('span', 'dt', ' ' + fdt(k.t, tf)), ' 開', V(fp(k.o), cl), ' 高', V(fp(k.h), cl), ' 低', V(fp(k.l), cl), ' 收', V(fp(k.c), cl), ' ', V(pct(100 * ch, 2), cl));
+      if (compact) l1.append(el('span', 'sym', `${ft(k.t, tf)}·${TFN[tf]}${k.live ? '未收' : ''}`), ' 收', V(fp(k.c), cl), V(pct(100 * ch, 2), cl));
+      else l1.append(el('span', 'sym', `${coin} · ${TFN[tf]}${k.live ? '（未收）' : ''}`), el('span', 'dt', ' ' + fdt(k.t, tf)), ' 開', V(fp(k.o), cl), ' 高', V(fp(k.h), cl), ' 低', V(fp(k.l), cl), ' 收', V(fp(k.c), cl), ' ', V(pct(100 * ch, 2), cl));
       const l2 = el('div', 'l2'); let l3 = null;
       if (S.ema) { l3 = el('div', 'l3'); for (const [q, c] of EMA) { const v = emaOf(q).get(k.t); if (v == null) continue; const e = el('span', 'ema', '均線' + q + ' ' + fp(+v.toPrecision(6))); e.style.color = c; l3.append(e); } }
       if (p != null) {
@@ -1151,7 +1176,7 @@
       if (k) {
         const L = cd[cd.length - 1];
         if (k.t === L.t) Object.assign(L, k);
-        else if (k.t > L.t) { const atEnd = $('golast').hidden; cd.push(k); lastT = k.t; CH.last = VW.end = lastT; if (atEnd) { VW.a += bar; VW.b += bar; } }
+        else if (k.t > L.t) { const atEnd = $('golast').hidden; const st = k.t - L.t; cd.push(k); lastT = k.t; CH.last = VW.end = lastT; if (atEnd) { VW.a += st; VW.b += st; } }
       }
       if (P.size) return;
       sched(); if (k && !$('pospanel').hidden) renderPos();

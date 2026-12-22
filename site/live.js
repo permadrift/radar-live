@@ -2,7 +2,8 @@
 // 強平地圖、熱圖、觀察名單等由雲端定時重算，這裡每分鐘檢查一次有沒有新資料。
 (() => {
   const R = window.RADAR; if (!R) return;
-  const BAR = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1H', '4h': '4H', '1d': '1D' };
+  // 6 小時以上一律用 UTC 0 點（台灣早上 8 點）當開始，和 D OPEN、PDH／PDL、TradingView 的加密貨幣日線一致
+  const BAR = { '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1H', '2h': '2H', '4h': '4H', '6h': '6Hutc', '12h': '12Hutc', '1d': '1Dutc', '2d': '2Dutc', '3d': '3Dutc', '1w': '1Wutc', '1mo': '1Mutc', '3mo': '3Mutc' };
   const inst = (c) => c + '-USDT-SWAP';
   const api = (p) => fetch('https://www.okx.com/api/v5/' + p).then((r) => r.json()).then((j) => { if (j.code !== '0') throw new Error(j.msg); return j.data; });
   const toK = (a) => ({ t: +a[0], o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[7], live: a[8] !== '1' });
@@ -64,7 +65,7 @@
   // 把新抓的 K 線併進記憶體；中間有斷層就丟掉舊的，避免圖上出現假的空白
   const merge = (c, t, fresh) => {
     if (!fresh.length) return;
-    const bar = R.TFMS[t], old = R.D.candles.filter((x) => x.sym === c && x.tf === t), first = +fresh[0].t, last = +fresh[fresh.length - 1].t;
+    const bar = R.TFMS[t], old = R.D.candles.filter((x) => x.sym === c && x.tf === t && (!x.bk || fresh[0].bk)), first = +fresh[0].t, last = +fresh[fresh.length - 1].t;
     const keep = new Map();
     if (old.length && Math.max(...old.map((x) => +x.t)) + bar >= first && Math.min(...old.map((x) => +x.t)) <= last + bar) old.forEach((x) => keep.set(+x.t, x));
     fresh.forEach((x) => keep.set(+x.t, x));
@@ -91,7 +92,7 @@
       // OKX 連不上：退回雲端備份的 K 線（只有前 24 大的幣有）
       const rows = await fetch('data/candles.csv').then((r) => r.text()).then((x) => x.trim().split('\n').slice(1).map((l) => l.split(','))).catch(() => []);
       if (key !== k) return;
-      const f = rows.filter((r) => r[0] === c && r[1] === t).map((r) => ({ sym: c, tf: t, t: r[2], o: r[3], h: r[4], l: r[5], c: r[6], usd: r[7], live: r[8] }));
+      const f = rows.filter((r) => r[0] === c && r[1] === t).map((r) => ({ sym: c, tf: t, t: r[2], o: r[3], h: r[4], l: r[5], c: r[6], usd: r[7], live: r[8], bk: 1 }));
       if (f.length) merge(c, t, f); else R.CH.fail = 'net';
       R.drawChart(); setTimeout(() => { if (key === k) { key = null; R.drawChart(); } }, 15000);
     });
