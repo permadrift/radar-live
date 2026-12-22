@@ -149,13 +149,18 @@
   $('pk-x').addEventListener('click', () => { $('picker').hidden = true; const o = $('pick-open'); if (o) o.setAttribute('aria-expanded', 'false'); });
 
   // ---------- chart tab ----------
+  // 24h change next to the coin name: same row as the coin chips, so the two never disagree (live.js calls this after each ticker update)
+  const headChg = () => {
+    const r = coinOf(S.coin) || D.liqsheet.find((x) => x.symbol === S.coin); if (!r) return;
+    const e = $('c-chg'); e.textContent = '24h ' + pct(100 * n(r.chg24)); e.className = 'pill ' + ud(n(r.chg24));
+  };
   const renderCoinHead = () => {
     const r = D.liqsheet.find((x) => x.symbol === S.coin), c7 = coinOf(S.coin);
     const w7 = $('c-r7'); w7.hidden = !c7 || c7.r7 === '' || !isFinite(n(c7.r7)); if (!w7.hidden) { w7.textContent = '7 日 ' + pct(100 * n(c7.r7)); w7.className = 'pill ' + ud(n(c7.r7)); }
     if (!r) {
       if (!c7) return;
       $('c-name').textContent = c7.symbol; $('c-px').textContent = fp(n(c7.price));
-      const g = $('c-chg'); g.textContent = '24h ' + pct(100 * n(c7.chg24)); g.className = 'pill ' + ud(n(c7.chg24));
+      headChg();
       $('c-oi').textContent = '24h 成交 ' + money(1e6 * n(c7.vol24_m)); $('c-kpis').replaceChildren();
       const hh = D.hot.find((x) => x.symbol === S.coin), pn = el('div', 'panel'); pn.style.marginTop = '16px';
       if (hh && hh.reasons) pn.append(tagList(hh.reasons), advBox(hh.reasons)); else pn.append(el('p', 'hint', '這個幣沒有異常訊號。'));
@@ -164,7 +169,7 @@
     }
     $('c-name').textContent = r.symbol;
     $('c-px').textContent = fp(n(r.price));
-    const c = $('c-chg'); c.textContent = '24h ' + pct(100 * n(r.chg24)); c.className = 'pill ' + ud(n(r.chg24));
+    headChg();
     const o = $('c-oi'); o.textContent = 'OI ' + money(1e6 * n(r.oi_m)) + '（24h ' + pct(100 * n(r.oi24)) + '）'; o.className = 'pill';
     const k = $('c-kpis'); k.replaceChildren();
     const kpi = (lab, val, cls, sub) => { const d = el('div', 'kpi ' + (cls || '')); d.append(el('small', null, lab), el('b', val.length > 9 ? 'sm' : null, val)); if (sub) d.append(el('small', null, sub)); k.appendChild(d); };
@@ -936,7 +941,7 @@
     let lv = 'watch';
     if (R.includes('★')) {
       lv = 'try';
-      out.push('★ 1h 空單回補（唯一回測通過）：回測做法是下一根 1h 開盤做多、抱 12 小時到時平倉。2024–26 年平均每筆 +1.7%～+2.7%（扣費後），但 2022 年是虧的、賺錢靠少數大行情，目前只在模擬。要跟就用最小倉位；止損可放在下方最近的多單強平堆外側（這一點沒回測過）。');
+      out.push('★ 1h 空單回補（還沒通過完整驗證，只供觀察）：回測做法是下一根 1h 開盤做多、抱 12 小時到時平倉。2024–26 年平均每筆 +1.7%～+2.7%（扣費後），但 2022 年是虧的、賺錢靠少數大行情，目前只在模擬，不是進場建議。');
     }
     if (has(/異常漲/)) {
       if (lv !== 'try') lv = 'no';
@@ -954,7 +959,7 @@
     const m = R.match(/(上方|下方) ([\d.]+)% 有(多|空)單強平堆 ([\d.]+M)/);
     if (m) out.push(`${m[1]} ${m[2]}% 有${m[3]}單強平堆（${m[4]}）：價格可能去掃這裡。止損不要放在堆裡面，放到堆的外側；回測「磁吸」沒有優勢，不要拿它當進場理由。`);
     if (!out.length) out.push('沒有特別狀況，照你原本的計畫。');
-    const name = { try: '可小試（模擬中）', no: '別追', watch: '觀察就好' }[lv];
+    const name = { try: '只供觀察（模擬中）', no: '別追', watch: '觀察就好' }[lv];
     return { lv, name, lines: out };
   };
   const advBox = (reasons, max = 99) => {
@@ -1080,5 +1085,5 @@
   });
 
   loadAll().catch((err) => { const l = $('load'); if (l) l.textContent = '資料載入失敗，請重新整理。（' + err.message + '）'; });
-  window.RADAR = { D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, renderPick, fp, pct, n };
+  window.RADAR = { D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, headChg, renderPick, fp, pct, n };
 }

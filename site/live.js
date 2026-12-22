@@ -128,6 +128,7 @@
       }
       const put = (e, r) => { const v = R.n(r.chg24); e.textContent = R.pct(100 * v); e.classList.toggle('u', v > 0); e.classList.toggle('d', v < 0); };
       document.querySelectorAll('[data-chg]').forEach((e) => { const r = R.coinOf(e.dataset.chg); if (r) put(e, r); });
+      R.headChg();
       document.querySelectorAll('[data-px]').forEach((e) => { const r = R.coinOf(e.dataset.px); if (r) e.textContent = R.fp(R.n(r.price)); });
       const pl = document.getElementById('pk-list'); if (!pick.hidden) { const y = pl.scrollTop; R.renderPick(); pl.scrollTop = y; }
     }).catch(() => {});
