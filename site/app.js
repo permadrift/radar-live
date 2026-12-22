@@ -194,12 +194,16 @@
   press($('seg-tf'), 'tf', S.tf);
   $('seg-tf').addEventListener('click', (e) => { const b = e.target.closest('button[data-tf]'); if (!b) return; S.tf = b.dataset.tf; store.set('tf', S.tf); press($('seg-tf'), 'tf', S.tf); drawChart(); });
   // ---------- layers panel: everything that can be shown on the chart, and templates ----------
+  const narrow = window.matchMedia('(max-width:899px),(max-height:560px)');
+  const HOME = ['lay', 'dr-more', 'dr-pal'].map((id) => { const e = $(id), m = document.createComment(id); e.before(m); return [e, m]; });
+  const sheetOn = () => { $('shade').hidden = !(narrow.matches && (!$('lay').hidden || !$('dr-pal').hidden || $('dr-more').classList.contains('open'))); };
+  const dock = () => { HOME.forEach(([e, m]) => { e.removeAttribute('style'); if (narrow.matches) $('sheet').append(e); else m.after(e); }); sheetOn(); };
   const popClose = () => { $('lay').hidden = true; $('lay-btn').setAttribute('aria-expanded', 'false'); $('dr-more').classList.remove('open'); $('dr-more-b').setAttribute('aria-expanded', 'false'); };
   // open a panel next to its button, on the side with more room
   const place = (pop, btn) => {
+    pop.scrollTop = 0; if (narrow.matches) return;   // phones: the style sheet puts it at the bottom of the screen
     const P = document.querySelector('.chartpanel').getBoundingClientRect(), B = btn.getBoundingClientRect(), y = pop.style; y.top = y.bottom = y.left = y.right = y.maxHeight = '';
     const full = document.body.classList.contains('chartfull'), below = P.bottom - B.bottom - 16, above = B.top - P.top - 16;
-    if (full && window.innerWidth > window.innerHeight && btn.id === 'dr-more-b') { y.left = B.right - P.left + 8 + 'px'; y.bottom = '8px'; y.maxHeight = P.height - 60 + 'px'; return; }
     if (below >= 300 || below >= above) { y.top = B.bottom - P.top + 8 + 'px'; if (full) y.maxHeight = below + 'px'; } else { y.bottom = P.bottom - B.top + 8 + 'px'; if (full) y.maxHeight = above + 'px'; }
   };
   const LAY = { heat: 'heatOn', dots: 'dots', ls: 'lsOn', ema: 'ema', hl: 'hl', tags: 'tags', sess: 'sess', lvl: 'lvl', slv: 'slv', wml: 'wml', nyl: 'nyl' };
@@ -224,14 +228,18 @@
   const useTpl = (v) => { Object.keys(LAY).forEach((k) => { S[LAY[k]] = v[k]; }); S.strip = v.strip; S.layer = v.layer; if (v.tf) { S.tf = v.tf; store.set('tf', S.tf); press($('seg-tf'), 'tf', S.tf); }
     if (v.col && Object.keys(v.col).length) { Object.assign(TCOL, v.col); store.set('toolColor', TCOL); } if (v.sty && Object.keys(v.sty).length) { Object.assign(TSTY, v.sty); store.set('toolStyle', TSTY); } saveLay(); drUI(); layUI(); drawChart(); };
   $('lay-btn').addEventListener('click', () => { const on = $('lay').hidden; popClose(); $('dr-pal').hidden = true; if (on) { layUI(); $('lay-msg').textContent = ''; $('lay').hidden = false; $('lay-btn').setAttribute('aria-expanded', 'true'); place($('lay'), $('lay-btn')); } });
-  $('lay-x').addEventListener('click', popClose);
+  $('lay-x').addEventListener('click', popClose); $('dr-more-x').addEventListener('click', popClose);
+  const allClose = () => { popClose(); $('dr-pal').hidden = true; };
+  $('shade').addEventListener('click', allClose);
+  narrow.addEventListener('change', () => { allClose(); dock(); });
+  { const mo = new MutationObserver(sheetOn); HOME.forEach(([e]) => mo.observe(e, { attributes: true, attributeFilter: ['hidden', 'class'] })); }
   $('layer-sel').addEventListener('change', (e) => { S.layer = +e.target.value; layUI(); drawChart(); });
   $('seg-show').addEventListener('click', (e) => { const b = e.target.closest('button[data-show]'); if (!b) return; const k = LAY[b.dataset.show]; S[k] = !S[k]; saveLay(); layUI(); drawChart(); });
   $('strip-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-strip]'); if (!b) return; S.strip = +b.dataset.strip; saveLay(); layUI(); drawChart(); });
   $('tpl-form').addEventListener('submit', (e) => { e.preventDefault(); const n = $('tpl-n').value.trim().slice(0, 12), a = tpls(), i = a.findIndex((x) => x.n === n); if (!n) { $('lay-msg').textContent = '先幫範本取個名字。'; $('tpl-n').focus(); return; }
     if (PRE.some(([q]) => q === n)) { $('lay-msg').textContent = '「' + n + '」是內建的名字，換一個。'; return; } if (i < 0 && a.length >= 12) { $('lay-msg').textContent = '最多存 12 個，先刪掉一個。'; return; }
     const v = { ...nowTpl(), tf: S.tf, col: { ...TCOL }, sty: JSON.parse(JSON.stringify(TSTY)) }; if (i >= 0) a[i].v = v; else a.push({ n, v }); store.set('tpl', a); $('tpl-n').value = ''; $('tpl-n').blur(); layUI(); $('lay-msg').textContent = (i >= 0 ? '已更新' : '已存成') + '「' + n + '」。'; });
-  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#lay,#lay-btn,#dr-more,#dr-more-b')) popClose(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#lay,#lay-btn,#dr-more,#dr-more-b,#shade')) popClose(); }, true);
   // view state (kept while coin+tf stay the same): time window [a,b], price range when not auto-fit
   const VW = { key: null, a: 0, b: 0, auto: true, lo: 0, hi: 0 };
   const autoBtn = () => { const b = $('z-auto'); if (b) b.setAttribute('aria-pressed', VW.auto ? 'true' : 'false'); };
@@ -241,7 +249,7 @@
   $('z-out').addEventListener('click', () => scaleT(1.4));
   $('z-left').addEventListener('click', () => shiftT(-0.3));
   $('z-right').addEventListener('click', () => shiftT(0.3));
-  $('z-reset').addEventListener('click', () => { if (!CH.def) return; VW.a = CH.def[0]; VW.b = CH.def[1]; VW.auto = true; autoBtn(); CH.redraw(); });
+  $('z-reset').addEventListener('click', () => { if (!CH.def || !CH.redraw) return; VW.a = CH.def[0]; VW.b = CH.def[1]; VW.auto = true; autoBtn(); CH.redraw(); });
   // full screen: the style sheet lays everything out; the chart gets all the room that is left
   let fullY = 0;
   const fitFull = () => { $('kc').style.height = document.body.classList.contains('chartfull') ? '100%' : '';
@@ -271,7 +279,7 @@
   ['z-full', 'z-full2', 'z-exit'].forEach((id) => $(id).addEventListener('click', () => setFull(!isFull())));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('chartfull') && !DR.tool && !DR.sel) setFull(false); });
   $('z-auto').addEventListener('click', () => { if (!CH.redraw) return; VW.auto = true; autoBtn(); CH.redraw(); });
-  $('golast').addEventListener('click', () => { if (!CH.def) return; const sp = VW.b - VW.a; VW.b = CH.def[1]; VW.a = VW.b - sp; VW.auto = true; autoBtn(); CH.redraw(); });
+  $('golast').addEventListener('click', () => { if (!CH.def || !CH.redraw) return; const sp = VW.b - VW.a; VW.b = CH.def[1]; VW.a = VW.b - sp; VW.auto = true; autoBtn(); CH.redraw(); });
 
   // ---------- drawing tools: horizontal line, trend line, rectangle; saved on this device only, per coin ----------
   const DCOL = ['#cfa95c', '#f2c94c', '#f2994a', '#e8913a', '#e5534b', '#c0392b', '#ff7f6e', '#b5651d',
@@ -314,17 +322,17 @@
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const flipPos = (d) => { const e = d.p1; d.type = d.type === 'long' ? 'short' : 'long'; d.tp = 2 * e - d.tp; d.sl = 2 * e - d.sl; };
   const drUI = () => {
-    document.querySelectorAll('#drawbar [data-tool]').forEach((b) => b.setAttribute('aria-pressed', DR.tool === b.dataset.tool ? 'true' : 'false'));
+    document.querySelectorAll('#drawbar [data-tool],#dr-more [data-tool]').forEach((b) => b.setAttribute('aria-pressed', DR.tool === b.dataset.tool ? 'true' : 'false'));
     $('dr-del').disabled = !DR.sel; $('dr-clear').disabled = !DR.list.length;
     $('dr-undo').disabled = UN.i <= 0; $('dr-redo').disabled = UN.i >= UN.st.length - 1; $('dr-mag').setAttribute('aria-pressed', S.mag ? 'true' : 'false');
     const cs = DR.list.find((d) => d.id === DR.sel); $('selbar').hidden = !cs; $('sb-flip').hidden = !isPos(cs); $('sb-calc').hidden = !isPos(cs); if (!isPos(cs)) document.body.classList.remove('fullpos'); $('sb-calc').textContent = document.body.classList.contains('fullpos') ? '收起試算' : '試算'; renderPos(); $('dr-col').style.setProperty('--sw', curCol());
     document.querySelectorAll('#dr-pal [data-c]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === curCol() ? 'true' : 'false')); $('dr-own').value = curCol();
     $('pal-for').textContent = cs ? '改選取的圖形' : DR.tool ? '這個工具的顏色' : '全部畫線工具的顏色';
-    document.querySelectorAll('#drawbar [data-tool]').forEach((b) => b.style.setProperty('--tc', TCOL[b.dataset.tool]));
+    document.querySelectorAll('#drawbar [data-tool],#dr-more [data-tool]').forEach((b) => b.style.setProperty('--tc', TCOL[b.dataset.tool]));
     const tip = { h: '點一下要畫線的價位', trend: '按住拖曳，或點起點再點終點', rect: '按住拖曳對角，或點兩個角', ray: '按住拖曳，或點兩個點（會往右延伸）', fib: '從波段起點拖到終點', long: '點一下要進場做多的價位', short: '點一下要進場做空的價位', vp: '按住左右拖曳選時間範圍，或點起點再點終點' };
     $('dr-more-b').setAttribute('aria-pressed', DR.tool && $('dr-more').querySelector(`[data-tool="${DR.tool}"]`) ? 'true' : 'false');
     const st = styOf(); $('pal-sty').hidden = !st; if (st) $('pal-sty').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.w ? +b.dataset.w === st.w : (b.dataset.ds === '1') === st.ds) ? 'true' : 'false'));
-    $('drhint').textContent = DR.pend ? '再點一下終點' : DR.tool ? tip[DR.tool] : '';
+    $('drhint-t').textContent = DR.pend ? '再點一下終點' : DR.tool ? tip[DR.tool] : ''; $('drhint').hidden = !DR.tool;
     $('kc').classList.toggle('drawing', !!DR.tool);
   };
   DCOL.forEach((c) => { const b = el('button'); b.type = 'button'; b.dataset.c = c; b.setAttribute('aria-label', '顏色 ' + c); b.style.setProperty('--sw', c); $('pal-sw').append(b); });
@@ -332,8 +340,9 @@
     if (e.target.closest('#pal-def')) { const cs = DR.list.find((d) => d.id === DR.sel); if (cs) { cs.c = TDEF[cs.type]; Object.assign(cs, STYLED.includes(cs.type) ? okSty() : {}); drSave(); } else { (DR.tool ? [DR.tool] : Object.keys(TCOL)).forEach((k) => { TCOL[k] = TDEF[k]; if (TSTY[k]) TSTY[k] = okSty(); }); DR.color = DCOL[0]; store.set('drawColor', DR.color); store.set('toolColor', TCOL); store.set('toolStyle', TSTY); } drUI(); if (CH.redraw) CH.redraw(); return; }
     const b = e.target.closest('[data-c]'); if (b) { setCol(b.dataset.c); $('dr-pal').hidden = true; } else if (e.target.closest('#pal-x')) $('dr-pal').hidden = true; });
   $('dr-own').addEventListener('input', (e) => setCol(e.target.value));
-  $('drawbar').addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
+  $('dr-cancel').addEventListener('click', () => { DR.tool = null; DR.pend = null; drUI(); if (CH.redraw) CH.redraw(); });
+  const onTool = (e) => {
+    const b = e.target.closest('button'); if (!b || b.id === 'dr-more-x') return;
     if (b.id === 'dr-more-b') { const m = $('dr-more'), on = !m.classList.contains('open'); popClose(); if (on) { m.classList.add('open'); place(m, b); } b.setAttribute('aria-expanded', on ? 'true' : 'false'); return; }
     if (b.closest('#dr-more') && !/^dr-(mag|redo)$/.test(b.id)) popClose();
     if (b.id === 'dr-col') { $('dr-pal').hidden = !$('dr-pal').hidden; return; }
@@ -343,7 +352,9 @@
     else if (b.id === 'dr-del' && DR.sel) { DR.list = DR.list.filter((d) => d.id !== DR.sel); DR.sel = null; drSave(); }
     else if (b.id === 'dr-clear' && DR.list.length && confirm('清除 ' + DR.coin + ' 的全部畫線？')) { DR.list = []; DR.sel = null; drSave(); }
     drUI(); if (CH.redraw) CH.redraw();
-  });
+  };
+  $('drawbar').addEventListener('click', onTool); $('sheet').addEventListener('click', (e) => { if (e.target.closest('#dr-more')) onTool(e); });
+  dock();
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'Delete' || e.key === 'Backspace') && DR.sel && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $('dr-del').click(); }
     if (e.key === 'Escape' && (DR.tool || DR.sel)) { DR.tool = null; DR.sel = null; DR.pend = null; drUI(); if (CH.redraw) CH.redraw(); }
@@ -467,7 +478,7 @@
     const box = $('kc'), ov = $('ov');
     if (!$('chart-tab').classList.contains('on')) return;
     const coin = S.coin, tf = S.tf, lay = S.layer;
-    if (CH.stop) CH.stop(); CH.redraw = CH.live = CH.prepend = CH.posState = CH.recolor = CH.stop = CH.zoom = null;
+    if (CH.stop) CH.stop(); CH.redraw = CH.live = CH.prepend = CH.posState = CH.recolor = CH.stop = CH.zoom = null; $('golast').hidden = true;
     if (!D.candles) { box.replaceChildren(el('p', 'empty', 'K 線載入中…')); return; }
     if (window.RADAR_onDraw) window.RADAR_onDraw(coin, tf);
     box.replaceChildren();
