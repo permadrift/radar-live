@@ -57,7 +57,7 @@
   const tick = () => {
     const d = new Date(), c = $('clock');
     if (c) { c.replaceChildren(el('small', null, (d.getMonth() + 1) + '/' + d.getDate() + '（' + WK[d.getDay()] + '）'), pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds())); }
-    if (DATA_AT && !isNaN(DATA_AT)) { const age = Math.round((d - DATA_AT) / 6e4), late = age >= 180; $('asof').classList.toggle('late', late); $('asof').title = late ? '雲端資料超過 3 小時沒更新：強平地圖、觀察名單可能過時；K 線和現價不受影響。' : '';
+    if (DATA_AT && !isNaN(DATA_AT)) { const age = Math.round((d - DATA_AT) / 6e4), late = age >= 60; $('asof').classList.toggle('late', late); $('asof').title = late ? '雲端資料超過 1 小時沒更新：強平地圖、觀察名單可能過時；K 線和現價不受影響。' : '';
       $('asof').textContent = '資料 ' + pad(DATA_AT.getHours()) + ':' + pad(DATA_AT.getMinutes()) + '・' + (age < 1 ? '剛剛' : age < 60 ? age + ' 分鐘前' : age < 1440 ? Math.floor(age / 60) + ' 小時前' : (DATA_AT.getMonth() + 1) + '/' + DATA_AT.getDate()); }
   };
   tick(); setInterval(tick, 1000);
