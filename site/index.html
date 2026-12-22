@@ -63,13 +63,6 @@ header.top .wrap{display:flex;align-items:center;gap:10px;min-height:62px;paddin
 .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}
 .seg button{flex:1 1 0;padding:0 6px}.seg .lab{align-self:center;font-size:12px;color:var(--mute);flex:none;padding-right:2px}
 .chartbox{position:relative;margin-top:8px}
-body.chartfull{overflow:hidden}
-body.chartfull .chartpanel{position:fixed;inset:0;z-index:60;margin:0!important;border-radius:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(6px + env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:var(--bg)}
-body.chartfull .chartpanel .kpis,body.chartfull .chartpanel details.more,body.chartfull .chartpanel #c-oi{display:none}
-body.chartfull .chartpanel .coinhead{margin:0}body.chartfull .chartpanel .coinhead h1{font-size:22px}
-body.chartfull .chartpanel .tvbar{margin-top:6px}
-body.chartfull #kc{touch-action:none}
-body.chartfull .zoom{margin-top:6px}
 .zoom button.full[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 
 .drawbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 0;border-bottom:1px solid var(--edge)}
@@ -106,7 +99,6 @@ body.chartfull .zoom{margin-top:6px}
 .pkrow{display:grid;grid-template-columns:1.3fr 1.2fr 1fr .9fr 1fr;gap:6px;align-items:center;width:100%;min-height:42px;padding:0 8px;border:0;border-bottom:1px solid var(--edge);background:transparent;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}.pkrow>:first-child{text-align:left}.pkrow b{font:700 14px var(--fh)}.pkrow .m{color:var(--mute)}.pkrow[aria-current]{background:var(--panel2)}.pkrow.pkh{min-height:30px;margin-top:8px;font-size:12px;color:var(--mute)}button.pkrow:hover{background:var(--panel2)}
 .morebtn{display:block;width:100%;margin-top:16px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}.morebtn[hidden]{display:none}
 .filebtn{flex:1;display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:10px;border:1px solid var(--line);font-size:14px;cursor:pointer}.filebtn input{position:absolute;width:1px;height:1px;opacity:0}
-body.chartfull .chartpanel .pospanel{display:none}
 [data-live][hidden]{display:none}
 .vpva{stroke-width:1.1;stroke-dasharray:4 3;opacity:.85}.vplab{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
 .dr{stroke:var(--hot);stroke-width:1.6;fill:none}.dr.sel{stroke-width:2.6}
@@ -289,23 +281,51 @@ nav.tabs a[aria-current=page] svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
 @media(min-width:1000px){nav.tabs a[aria-current=page]{background:linear-gradient(180deg,var(--btn1),var(--btn2));box-shadow:var(--raise)}}
 /* ---------- full screen, upright and sideways ---------- */
 .tvbar .fullbtn{min-height:38px;padding:0 13px;border:0;border-radius:11px;font-weight:600;color:var(--ink);background:linear-gradient(180deg,var(--btn1),var(--btn2));box-shadow:var(--raise)}
-html.chartfull{overflow:hidden}
-body.chartfull .chartpanel .pal{position:absolute;z-index:5;left:10px;right:10px;top:calc(150px + env(safe-area-inset-top));margin:0;max-height:70%;overflow:auto}
-@media(max-width:560px){body.chartfull .tvbar .selw{font-size:0}.tvbar{flex-wrap:wrap}}
+@media(max-width:560px){.tvbar{flex-wrap:wrap}}
+#z-exit,#sb-calc{display:none}
+/* one grid for every screen: the chart takes everything the slim bars leave over */
+html.chartfull,body.chartfull{overflow:hidden;overscroll-behavior:none}
+body.chartfull .chartpanel{position:fixed;inset:0;z-index:60;display:grid;overflow:hidden;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--bg);gap:4px 6px;
+ grid-template:"head head exit" auto "bar bar bar" auto "chart chart chart" minmax(0,1fr) "draw zoom zoom" auto / minmax(0,1fr) auto auto;
+ padding:calc(4px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(4px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+body.chartfull .chartpanel>*{display:none;margin:0}
+body.chartfull .chartpanel>.coinhead{grid-area:head;display:flex;flex-wrap:nowrap;align-items:center;gap:9px;white-space:nowrap;overflow:hidden;padding:0 0 0 10px;border:0}
+body.chartfull .coinhead h1{font-size:19px}body.chartfull .coinhead .px{font-size:17px}body.chartfull .coinhead .pill{font-size:12px;padding:2px 8px}body.chartfull #c-oi{display:none}
+body.chartfull .chartpanel>#z-exit{grid-area:exit;display:block;min-width:44px;height:36px;margin-right:8px;padding:0 13px;border:0;border-radius:11px;font-size:15px;font-weight:700;color:var(--bg);background:var(--ink)}
+body.chartfull .chartpanel>.tvbar{grid-area:bar;display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0 8px;border:0;justify-content:flex-start}
+body.chartfull .tvbar::-webkit-scrollbar,body.chartfull .drawbar::-webkit-scrollbar,body.chartfull .zoom::-webkit-scrollbar{display:none}
+body.chartfull .tvbar>*{flex:none}body.chartfull .tvbar .fullbtn,body.chartfull .tvbar .dv,body.chartfull #z-full,body.chartfull #z-left,body.chartfull #z-right{display:none}
+body.chartfull .tvbar button{min-height:32px}body.chartfull .tvbar .tg{margin-left:0}
+body.chartfull .chartpanel>.chartbox{grid-area:chart;display:block;min-height:0;padding:0;border-radius:0;box-shadow:none;background:var(--well)}
+body.chartfull #kc{touch-action:none}
+body.chartfull .chartpanel>.drawbar{grid-area:draw;display:flex;flex-wrap:nowrap;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 0 0 6px;border:0;min-width:0;
+ -webkit-mask:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+body.chartfull .drawbar button{flex:none;width:38px;height:38px;min-height:38px;padding:0;justify-content:center;font-size:0;gap:0}body.chartfull .drawbar button span{display:none}body.chartfull .drawbar button svg{width:19px;height:19px}body.chartfull .drawbar .dv{flex:none;margin:0 2px}
+body.chartfull .drawbar #dr-clear{margin-right:20px}
+body.chartfull .chartpanel>.zoom{grid-area:zoom;display:flex;flex-wrap:nowrap;gap:4px;padding:0 8px 0 0}
+body.chartfull .zoom button{flex:none;width:36px;height:38px;padding:0;font-size:16px}body.chartfull .zoom button.auto{width:44px;padding:0;font-size:13px}
+body.chartfull .chartpanel>.pal:not([hidden]){display:block;position:absolute;z-index:7;left:10px;right:10px;bottom:calc(56px + env(safe-area-inset-bottom));max-height:60%;overflow:auto}
+body.chartfull #sb-calc:not([hidden]){display:inline-flex;align-items:center}
+body.chartfull.fullpos .chartpanel>.pospanel:not([hidden]){display:block;position:absolute;z-index:6;left:8px;right:8px;bottom:calc(52px + env(safe-area-inset-bottom));max-height:52%;overflow:auto;overscroll-behavior:contain;box-shadow:var(--lift)}
+body.chartfull.fullpos .selbar{bottom:auto;top:48px}
+body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}body.chartfull .pospanel>.hint{display:none}body.chartfull .psin{grid-template-columns:repeat(3,minmax(0,1fr))}body.chartfull .psout{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* sideways phones, tablets and computers: one bar on top, drawing tools on the left, zoom on the right */
+@media(orientation:landscape) and (max-height:560px),(min-width:700px){
+ body.chartfull .chartpanel{grid-template:"head head bar zoom exit" auto "draw chart chart chart chart" minmax(0,1fr) / auto auto minmax(0,1fr) auto auto}
+ body.chartfull .chartpanel>.tvbar{padding:0 4px}
+ body.chartfull .chartpanel>.drawbar{flex-direction:column;overflow:hidden auto;min-height:0;padding:2px 0 0 4px;-webkit-mask:linear-gradient(180deg,#000 calc(100% - 22px),transparent);mask:linear-gradient(180deg,#000 calc(100% - 22px),transparent)}
+ body.chartfull .drawbar .dv{width:auto;height:1px;margin:2px 6px}body.chartfull .drawbar #dr-clear{margin:0 0 20px}
+ body.chartfull .chartpanel>.chartbox{border-radius:10px 0 0 0}
+ body.chartfull .chartpanel>.zoom{align-items:center;padding:0}body.chartfull .zoom button{height:34px}
+ body.chartfull .chartpanel>.pal:not([hidden]){left:56px;right:auto;top:50px;bottom:auto;width:min(420px,70vw);max-height:calc(100% - 60px)}
+ body.chartfull.fullpos .chartpanel>.pospanel:not([hidden]){left:auto;right:8px;top:48px;bottom:8px;width:min(340px,46vw);max-height:none}
+}
 @media(orientation:landscape) and (max-height:560px){
- body.chartfull .chartpanel{display:grid;overflow:hidden;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);column-gap:8px;row-gap:4px;padding:calc(4px + env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
- body.chartfull .chartpanel>.coinhead{grid-column:1/3;grid-row:1;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;white-space:nowrap}
- body.chartfull .chartpanel .coinhead h1{font-size:17px}body.chartfull .chartpanel .coinhead .px{font-size:15px}body.chartfull .chartpanel .coinhead .pill{display:none}
- body.chartfull .chartpanel>.tvbar{grid-column:3/5;grid-row:1;margin:0;padding:0;border:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}
- body.chartfull .tvbar>*{flex:none}body.chartfull .tvbar button{min-height:32px}body.chartfull .tvbar .dv{display:none}
- body.chartfull .tvbar .fullbtn{order:9;margin-left:auto}
- body.chartfull .chartpanel>.drawbar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap;width:46px;margin:0;padding:3px;border:0;border-radius:12px;overflow:hidden auto;background:var(--well);box-shadow:var(--press);gap:2px;align-items:stretch}
- body.chartfull .drawbar button{padding:0;min-height:38px;justify-content:center;font-size:0;gap:0}body.chartfull .drawbar button span{display:none}body.chartfull .drawbar .dv{width:auto;height:1px;margin:3px 6px}
- body.chartfull .chartpanel>.chartbox{grid-column:2/4;grid-row:2;margin:0;min-height:0;height:100%;box-sizing:border-box}
- body.chartfull .chartpanel>.zoom{grid-column:4;grid-row:2;flex-direction:column;flex-wrap:nowrap;margin:0;gap:5px;overflow:hidden auto;justify-content:flex-start;padding:2px}
- body.chartfull .zoom button{min-width:44px;width:44px;min-height:38px;height:38px;padding:0;font-size:14px;flex:none}body.chartfull .zoom #z-full{display:none}
- body.chartfull .chartpanel>.hint,body.chartfull .chartpanel>.pospanel{display:none}
- body.chartfull .chartpanel .pal{left:62px;right:auto;top:46px;width:min(420px,70vw);max-height:calc(100% - 56px)}
+ body.chartfull .coinhead h1{font-size:16px}body.chartfull .coinhead .px{font-size:15px}body.chartfull .coinhead .pill,body.chartfull .tvbar .selw{display:none}
+ body.chartfull .chartpanel>#z-exit{height:32px}
+ body.chartfull .drawbar button{width:36px;height:34px;min-height:34px}
+ body.chartfull .ov{display:flex;gap:0 12px;flex-wrap:wrap;max-width:calc(100% - 60px)}
+ body.chartfull .zoom button{width:32px;height:32px}body.chartfull .zoom button.auto{width:40px}body.chartfull .chartpanel>#z-exit{min-width:40px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .brand span{display:flex;flex-direction:column;gap:3px;line-height:1}.brand small{font:600 9px/1 var(--fh);letter-spacing:.2em;color:#b99a68}
@@ -361,8 +381,9 @@ body.chartfull .chartpanel .pal{position:absolute;z-index:5;left:10px;right:10px
       </div>
       <div class="drawbar" id="drawbar" role="toolbar" aria-label="畫圖工具"><button data-tool="long" aria-pressed="false" title="多單部位：點一下進場價，再拖圓點調止盈止損"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="9" rx="1" fill="var(--up)" fill-opacity=".45" stroke="var(--up)"/><rect x="4" y="13" width="16" height="6" rx="1" fill="var(--dn)" fill-opacity=".45" stroke="var(--dn)"/></svg><span>多單</span></button><button data-tool="short" aria-pressed="false" title="空單部位：點一下進場價，再拖圓點調止盈止損"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="1" fill="var(--dn)" fill-opacity=".45" stroke="var(--dn)"/><rect x="4" y="11" width="16" height="9" rx="1" fill="var(--up)" fill-opacity=".45" stroke="var(--up)"/></svg><span>空單</span></button><span class="dv" aria-hidden="true"></span><button data-tool="h" aria-pressed="false" title="水平線"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18"/><circle cx="12" cy="12" r="2"/></svg><span>水平線</span></button><button data-tool="trend" aria-pressed="false" title="趨勢線"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L20 5"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/></svg><span>趨勢線</span></button><button data-tool="ray" aria-pressed="false" title="射線：往右一直延伸"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L21 6"/><circle cx="4" cy="19" r="2"/><circle cx="12" cy="13" r="2"/></svg><span>射線</span></button><button data-tool="rect" aria-pressed="false" title="矩形"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg><span>矩形</span></button><button data-tool="fib" aria-pressed="false" title="斐波那契回撤：從波段起點拖到終點"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M4 9.5h16M4 13h16M4 20h16"/></svg><span>斐波那契</span></button><button data-tool="vp" aria-pressed="false" title="固定範圍成交量分布"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16"/><path d="M4 7h6M4 10h11M4 13h15M4 16h8M4 19h4"/></svg><span>成交量分布</span></button><span class="dv" aria-hidden="true"></span><button id="dr-mag" aria-pressed="true" title="磁吸：自動貼到 K 線的開高低收或現價"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/></svg><span>磁吸</span></button><button id="dr-undo" disabled title="復原（Ctrl+Z）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg><span>復原</span></button><button id="dr-redo" disabled title="重做（Ctrl+Y）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg><span>重做</span></button><button id="dr-ls" aria-pressed="true" title="顯示多空比副圖"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 8-8"/><path d="M3 20h18" opacity=".5"/></svg><span>多空比</span></button><button id="dr-col" title="線的顏色（先選線再選色＝改那條線；沒選線＝之後新畫的線）"><i class="sw"></i><span>顏色</span></button><span class="dv" aria-hidden="true"></span><button id="dr-del" disabled title="刪除選取的線（Delete 鍵）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg><span>刪除</span></button><button id="dr-clear" disabled title="清除這個幣的全部畫線"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16l9-9 3 3-9 9H7z"/></svg><span>清除</span></button></div>
       <div class="pal" id="dr-pal" hidden><div class="palh"><span id="pal-for"></span><button type="button" id="pal-x" aria-label="收起顏色">完成</button></div><div class="palsw" id="pal-sw"></div><label class="own">自己調色 <input type="color" id="dr-own" value="#cfa95c"></label></div>
-      <div class="chartbox"><div id="kc" role="img" aria-label="K 線、成交量、估計強平堆、強平熱圖"></div><div class="ov" id="ov" aria-live="polite"></div><span class="drhint" id="drhint" aria-live="polite"></span><div class="selbar" id="selbar" role="group" aria-label="選取的圖形" hidden><button id="sb-flip" type="button">⇄ 多空對調</button><button id="sb-dup" type="button">複製</button><button id="sb-del" type="button">刪除</button></div><button id="golast" class="golast" hidden aria-label="回到最新K線">最新 »</button></div>
+      <div class="chartbox"><div id="kc" role="img" aria-label="K 線、成交量、估計強平堆、強平熱圖"></div><div class="ov" id="ov" aria-live="polite"></div><span class="drhint" id="drhint" aria-live="polite"></span><div class="selbar" id="selbar" role="group" aria-label="選取的圖形" hidden><button id="sb-calc" type="button">試算</button><button id="sb-flip" type="button">⇄ 多空對調</button><button id="sb-dup" type="button">複製</button><button id="sb-del" type="button">刪除</button></div><button id="golast" class="golast" hidden aria-label="回到最新K線">最新 »</button></div>
       <div class="zoom" role="group" aria-label="移動與縮放"><button id="z-left" aria-label="往前看">‹</button><button id="z-out" aria-label="縮小">－</button><button id="z-reset" aria-label="回到最新">⟲</button><button id="z-in" aria-label="放大">＋</button><button id="z-right" aria-label="往後看">›</button><button id="z-full" class="full" aria-pressed="false" aria-label="全螢幕" title="全螢幕（圖可以上下左右自由拖）">⛶</button><button id="z-auto" class="auto" aria-pressed="true" title="價格軸自動貼合">自動</button></div>
+      <button id="z-exit" type="button" aria-label="離開全螢幕">✕</button>
       <div class="pospanel" id="pospanel" hidden>
         <div class="pshead"><b id="ps-t"></b><span id="ps-st"></span></div>
         <p class="hint" style="margin:0 0 10px">拖圖上的圓點：綠＝止盈、紅＝止損、左白＝進場、右白＝寬度；拖色塊整個移動。也可以直接改下面的數字。</p>
@@ -373,7 +394,7 @@ body.chartfull .chartpanel .pal{position:absolute;z-index:5;left:10px;right:10px
         <p class="hint">已算入來回手續費＋滑價 0.14%。強平價用逐倉、維持保證金 0.5% 估計，實際看交易所。只是試算，不會下單。</p>
       </div>
       <details class="more"><summary>圖例與操作說明</summary><div class="legend"><span><i style="background:var(--red)"></i>多單強平（跌到那裡被迫賣）</span><span><i style="background:var(--blue)"></i>空單強平（漲到那裡被迫買）</span><span><i style="background:var(--hot)"></i>現價</span><span>K 線：綠漲紅跌，虛線＝還沒收盤；下方柱狀＝成交量</span><span>多單／空單部位：按「多單」或「空單」，在圖上點進場價，再拖圓點改止盈（綠）、止損（紅）、進場、寬度；下面會算倉位大小、扣費後盈虧比、強平價，也會標出之後先碰到止盈還是止損</span><span>斐波那契：0.5／0.618／0.705 加粗；射線會往右延伸；磁吸會貼齊 K 線的開高低收</span><span>畫線工具：水平線、趨勢線、矩形、成交量分布（選一段時間，看哪個價位成交最多；藍＝漲 K 的量、白＝跌 K 的量，畫在 K 線後面；實線＝最大量價位 POC，灰標＝七成成交的上下緣）；價格軸上會標出每條線的價位；每個幣分開存在你這台裝置，不會上傳</span><span>多空比副圖：金線＝大戶持倉多空比，藍線＝全體帳戶多空比，虛線＝1（多空一樣多）；5m／15m 用 5 分鐘資料，其他用 1 小時</span><span>圓點（可開關）＝OKX 實際強平單</span><span>底色（可開關）＝過去 5 天強平熱圖（只有 BTC、ETH）</span></div>
-      <p class="hint">按「⛶ 全螢幕」圖會鋪滿整個畫面，畫圖工具都還在；手機轉橫的會自動變全螢幕，轉回直的會自動還原（手機要先關掉直向鎖定）。手機：在圖上左右滑＝移動 K 線，上下滑＝捲動頁面；按 ⛶ 全螢幕後，圖可以上下左右自由拖（按 ✕ 回來）。電腦：拖曳上下左右自由移動。拖右邊價格軸＝拉高／壓扁；拖下方時間軸或兩指捏合／滾輪＝縮放時間。長按（電腦是滑鼠移過去）出現十字線，看那個價位的強平量和到現價的累積。按「自動」價格軸重新貼合；按 ⟲ 或雙擊圖回到最新、預設大小；圖右下「最新 »」跳回最新 K 線。要捲動整個頁面，請滑圖以外的地方。</p></details>
+      <p class="hint">按「⛶ 全螢幕」圖會鋪滿整個畫面，按右上角 ✕ 離開；選到多空部位時按「試算」可以改本金和看盈虧。畫圖工具都還在；手機轉橫的會自動變全螢幕，轉回直的會自動還原（手機要先關掉直向鎖定）。手機：在圖上左右滑＝移動 K 線，上下滑＝捲動頁面；按 ⛶ 全螢幕後，圖可以上下左右自由拖（按 ✕ 回來）。電腦：拖曳上下左右自由移動。拖右邊價格軸＝拉高／壓扁；拖下方時間軸或兩指捏合／滾輪＝縮放時間。長按（電腦是滑鼠移過去）出現十字線，看那個價位的強平量和到現價的累積。按「自動」價格軸重新貼合；按 ⟲ 或雙擊圖回到最新、預設大小；圖右下「最新 »」跳回最新 K 線。要捲動整個頁面，請滑圖以外的地方。</p></details>
     </div>
     <div id="c-why"></div>
   </section>

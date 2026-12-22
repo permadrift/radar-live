@@ -195,29 +195,21 @@
   const VW = { key: null, a: 0, b: 0, auto: true, lo: 0, hi: 0 };
   const autoBtn = () => { const b = $('z-auto'); if (b) b.setAttribute('aria-pressed', VW.auto ? 'true' : 'false'); };
   const shiftT = (f) => { if (!CH.redraw) return; const sp = VW.b - VW.a; VW.a += sp * f; VW.b += sp * f; CH.redraw(); };
-  const scaleT = (k) => { if (!CH.redraw) return; const sp = VW.b - VW.a, anchor = CH.last <= VW.b && CH.last >= VW.a ? VW.b - sp * 0.1 : (VW.a + VW.b) / 2;
-    VW.a = anchor - (anchor - VW.a) * k; VW.b = anchor + (VW.b - anchor) * k; CH.redraw(); };
+  const scaleT = (k) => { if (CH.zoom) CH.zoom(CH.last <= VW.b && CH.last >= VW.a ? CH.last : (VW.a + VW.b) / 2, k); };
   $('z-in').addEventListener('click', () => scaleT(1 / 1.4));
   $('z-out').addEventListener('click', () => scaleT(1.4));
   $('z-left').addEventListener('click', () => shiftT(-0.3));
   $('z-right').addEventListener('click', () => shiftT(0.3));
   $('z-reset').addEventListener('click', () => { if (!CH.def) return; VW.a = CH.def[0]; VW.b = CH.def[1]; VW.auto = true; autoBtn(); CH.redraw(); });
-  // full screen: the chart takes whatever height is left on the screen after the toolbars and buttons
+  // full screen: the style sheet lays everything out; the chart gets all the room that is left
   let fullY = 0;
-  const landFull = () => window.matchMedia('(orientation:landscape) and (max-height:560px)').matches;
-  const fitFull = () => { const kc = $('kc'); if (!document.body.classList.contains('chartfull')) { kc.style.height = ''; return; }
-    if (landFull()) { kc.style.height = '100%'; return; }   // sideways: the grid in the style sheet gives the chart its height
-    const pn = document.querySelector('.chartpanel'), px_ = (v) => parseFloat(v) || 0, ps = getComputedStyle(pn);
-    let other = px_(ps.paddingTop) + px_(ps.paddingBottom);
-    for (const c of pn.children) { const cs = getComputedStyle(c); if (cs.display === 'none' || cs.position === 'absolute') continue;
-      other += px_(cs.marginTop) + px_(cs.marginBottom) + (c === kc.parentNode ? 0 : c.offsetHeight); }
-    kc.style.height = Math.max(260, window.innerHeight - other - 4) + 'px'; };
+  const fitFull = () => { $('kc').style.height = document.body.classList.contains('chartfull') ? '100%' : ''; };
   let fullAuto = false;   // true when turning the phone sideways opened it, so turning back closes it
   const isFull = () => document.body.classList.contains('chartfull');
   const setFull = (on, auto) => {
     if (on === isFull()) return;
     if (on) fullY = window.scrollY; fullAuto = !!(on && auto);
-    document.body.classList.toggle('chartfull', on); document.documentElement.classList.toggle('chartfull', on);
+    document.body.classList.toggle('chartfull', on); document.documentElement.classList.toggle('chartfull', on); document.body.classList.remove('fullpos');
     [['z-full', '✕', '⛶'], ['z-full2', '✕ 離開', '⛶ 全螢幕']].forEach(([id, a, b]) => { const x = $(id); x.setAttribute('aria-pressed', on ? 'true' : 'false'); x.textContent = on ? a : b; x.setAttribute('aria-label', on ? '離開全螢幕' : '全螢幕'); });
     // hide the browser's own bars too, where the browser allows it (Android, computers; iPhone needs the home-screen app)
     const de = document.documentElement;
@@ -231,8 +223,7 @@
     if (land.matches && !isFull() && !$('chart-tab').hidden && $('chart-tab').offsetParent !== null) setFull(true, true);
     else if (!land.matches && isFull() && fullAuto) setFull(false);
   });
-  window.addEventListener('resize', () => { if (isFull()) { fitFull(); requestAnimationFrame(() => { fitFull(); drawChart(); }); } });
-  ['z-full', 'z-full2'].forEach((id) => $(id).addEventListener('click', () => setFull(!isFull())));
+  ['z-full', 'z-full2', 'z-exit'].forEach((id) => $(id).addEventListener('click', () => setFull(!isFull())));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('chartfull') && !DR.tool && !DR.sel) setFull(false); });
   $('z-auto').addEventListener('click', () => { if (!CH.redraw) return; VW.auto = true; autoBtn(); CH.redraw(); });
   $('golast').addEventListener('click', () => { if (!CH.def) return; const sp = VW.b - VW.a; VW.b = CH.def[1]; VW.a = VW.b - sp; VW.auto = true; autoBtn(); CH.redraw(); });
@@ -272,7 +263,7 @@
     document.querySelectorAll('#drawbar [data-tool]').forEach((b) => b.setAttribute('aria-pressed', DR.tool === b.dataset.tool ? 'true' : 'false'));
     $('dr-del').disabled = !DR.sel; $('dr-clear').disabled = !DR.list.length;
     $('dr-undo').disabled = UN.i <= 0; $('dr-redo').disabled = UN.i >= UN.st.length - 1; $('dr-mag').setAttribute('aria-pressed', S.mag ? 'true' : 'false');
-    const cs = DR.list.find((d) => d.id === DR.sel); $('selbar').hidden = !cs; $('sb-flip').hidden = !isPos(cs); renderPos(); $('dr-col').style.setProperty('--sw', curCol());
+    const cs = DR.list.find((d) => d.id === DR.sel); $('selbar').hidden = !cs; $('sb-flip').hidden = !isPos(cs); $('sb-calc').hidden = !isPos(cs); if (!isPos(cs)) document.body.classList.remove('fullpos'); $('sb-calc').textContent = document.body.classList.contains('fullpos') ? '收起試算' : '試算'; renderPos(); $('dr-col').style.setProperty('--sw', curCol());
     document.querySelectorAll('#dr-pal [data-c]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === curCol() ? 'true' : 'false')); $('dr-own').value = curCol();
     $('pal-for').textContent = cs ? '改選取的圖形' : DR.tool ? '這個工具的顏色' : '全部畫線工具的顏色';
     document.querySelectorAll('#drawbar [data-tool]').forEach((b) => b.style.setProperty('--tc', TCOL[b.dataset.tool]));
@@ -305,6 +296,7 @@
   $('selbar').addEventListener('click', (e) => {
     const b = e.target.closest('button'), d = DR.list.find((x) => x.id === DR.sel); if (!b || !d) return;
     if (b.id === 'sb-del') { $('dr-del').click(); return; }
+    if (b.id === 'sb-calc') { document.body.classList.toggle('fullpos'); drUI(); return; }
     if (b.id === 'sb-flip') flipPos(d);
     if (b.id === 'sb-dup') { const c = { ...d, id: newId() }; const off = (VW.hi - VW.lo) * 0.06; ['p1', 'p2', 'tp', 'sl'].forEach((k) => { if (num(c[k])) c[k] -= off; }); DR.list.push(c); DR.sel = c.id; }
     drSave(); drUI(); if (CH.redraw) CH.redraw();
@@ -372,14 +364,14 @@
     } catch (_) { $('bk-msg').textContent = '這不是 Radar 的備份檔，沒有匯入。'; }
   });
 
-  let lastW = 0;
+  let lastW = 0, lastH = 0;
   // Chart, trading-terminal style: time-only zoom with auto-fit price axis, OHLC legend top-left,
   // volume pane at the bottom, crosshair with price and time labels, liquidation map to the right.
   const drawChart = () => {
     const box = $('kc'), ov = $('ov');
     if (!$('chart-tab').classList.contains('on')) return;
     const coin = S.coin, tf = S.tf, lay = S.layer;
-    if (CH.stop) CH.stop(); CH.redraw = CH.live = CH.prepend = CH.posState = CH.recolor = CH.stop = null;
+    if (CH.stop) CH.stop(); CH.redraw = CH.live = CH.prepend = CH.posState = CH.recolor = CH.stop = CH.zoom = null;
     if (!D.candles) { box.replaceChildren(el('p', 'empty', 'K 線載入中…')); return; }
     if (window.RADAR_onDraw) window.RADAR_onDraw(coin, tf);
     box.replaceChildren();
@@ -390,25 +382,27 @@
     const heat = S.heatOn ? D.heat.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), l: n(r.long), s: n(r.short) })) : [];
     const real = S.dots ? D.liqreal.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), side: r.side, u: n(r.usd) })) : [];
     let px = LIVE ? cd[cd.length - 1].c : n(info.price); const bar = TFMS[tf];
-    const W = box.clientWidth || 360, H = box.clientHeight || 420; lastW = W;
-    const phone = W < 520;
-    const mw = bins.length ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : 0, ax = phone ? 54 : 64, cw = W - mw - ax, mt = 40, mb = 22;
+    const W = box.clientWidth || 360, H = box.clientHeight || 420; lastW = W; lastH = H;
+    const phone = W < 520, compact = W < 640 || H < 360;   // compact: short legend
+    const mw = bins.length ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : 0, ax = phone ? 54 : 64, cw = W - mw - ax, mt = H < 360 ? 28 : 40, mb = 22;
     const lsPer = tf === '1m' || tf === '5m' || tf === '15m' ? '5m' : '1H';
     const lsr = S.lsOn && D.lsr ? D.lsr.filter((r) => r.sym === coin && r.period === lsPer).map((r) => ({ t: n(r.t), a: n(r.acct), p: n(r.top_pos) })).sort((a, b) => a.t - b.t) : [];
     const lsH = lsr.length ? Math.round((H - mt - mb) * 0.17) : 0;
     const volH = Math.round((H - mt - mb) * (lsH ? 0.11 : 0.15)), pBot = H - mb - volH - lsH - 6;
     const lsTop = pBot + 22, lsBot = pBot + lsH - 2;
     const yl = d3.scaleLinear().range([lsBot, lsTop]);
-    const nv = phone ? (tf === '1d' ? 36 : 44) : (tf === '1d' ? 60 : 90);
+    const nv = Math.max(36, Math.min(160, Math.round(cw / (phone ? 5.4 : 6.6) * (tf === '1d' ? 0.75 : 1))));
     const first = cd[Math.max(0, cd.length - nv)];
     let lastT = cd[cd.length - 1].t; const def = [first.t - bar, lastT + bar * 4];
     const key = coin + '|' + tf;
     if (VW.key !== key) { VW.key = key; VW.a = def[0]; VW.b = def[1]; VW.auto = true; }
+    else if (VW.cw && VW.cw !== cw) VW.a = VW.b - (VW.b - VW.a) * cw / VW.cw;   // wider chart = more candles, not fatter candles
+    VW.cw = cw;
     CH.def = def; CH.last = lastT;
     const minSpan = bar * 12;
+    const okSpan = (sp) => Math.max(minSpan, Math.min(bar * 1200, Math.max(def[1] - def[0], (lastT - cd[0].t) * 1.3), sp));
     const clampV = () => {
-      const maxSpan = Math.min(bar * 1200, Math.max(def[1] - def[0], (lastT - cd[0].t) * 1.3));
-      let sp = Math.min(maxSpan, Math.max(minSpan, VW.b - VW.a));
+      const sp = okSpan(VW.b - VW.a);
       const mid = (VW.a + VW.b) / 2; VW.a = mid - sp / 2; VW.b = mid + sp / 2;
       const lo = cd[0].t - sp * 0.6, hi = lastT + bar + sp * 0.7;
       if (VW.a < lo) { VW.a = lo; VW.b = lo + sp; }
@@ -471,7 +465,7 @@
       const pad = (hi - lo) * 0.08 || hi * 0.01; lo -= pad; hi += pad;
       const v0 = yv.domain()[1];
       if (ease) {
-        const g = (from, to, unit) => { if (Math.abs(to - from) < unit * 0.002) return to; more = true; return from + (to - from) * 0.28; };
+        const g = (from, to, unit) => { if (Math.abs(to - from) < unit * 0.002) return to; more = true; return from + (to - from) * 0.4; };
         if (VW.auto) { VW.lo = g(VW.lo, lo, hi - lo); VW.hi = g(VW.hi, hi, hi - lo); }
         vm = g(v0, vm, vm);
       } else if (VW.auto) { VW.lo = lo; VW.hi = hi; }
@@ -482,6 +476,7 @@
     const paint = (ya, yb, yt) => {
       const bw = (VW.b - VW.a) / cw, X = (t) => (t - VW.a) / bw, kY = (pBot - mt) / (VW.hi - VW.lo), Y = (p) => pBot - (p - VW.lo) * kY;
       const cwid = Math.max(1.5, bar / bw * 0.72), px1 = 1 / dpr, sn = (v) => Math.round(v * dpr) / dpr;   // snap to device pixels: crisp edges
+      const ww = Math.max(1, Math.round(dpr * Math.min(1, cwid / 2.2))); let bwd = Math.max(ww, Math.round(cwid * dpr)); if ((bwd - ww) % 2) bwd--;   // in device pixels
       const clear = (g) => { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H); };
       const clip = (g, x, y, w, h, f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); f(); g.restore(); };
       // the second canvas is only needed when a volume profile has to sit between the heat map and the candles
@@ -500,7 +495,7 @@
       clip(g2, 0, pBot, cw, H - mb - pBot, () => {
         g2.globalAlpha = 0.35;
         for (const up of [true, false]) { g2.fillStyle = up ? COL.up : COL.dn; g2.beginPath();
-          for (const d of vis) if ((d.c >= d.o) === up) { const h = d.v * vk; if (h > 0) g2.rect(X(d.t + bar / 2) - cwid / 2, volY - h, cwid, h); } g2.fill(); }
+          for (const d of vis) if ((d.c >= d.o) === up) { const h = d.v * vk; if (h > 0) g2.rect((Math.round(X(d.t + bar / 2) * dpr - ww / 2) - (bwd - ww) / 2) / dpr, volY - h, bwd / dpr, h); } g2.fill(); }
       });
       clip(g2, 0, 0, cw, pBot, () => {
         for (const up of [true, false]) { g2.fillStyle = up ? COL.up : COL.dn; g2.beginPath();
@@ -511,9 +506,9 @@
           g2.fillStyle = d.side === 'long' ? RED : BLUE; g2.beginPath(); g2.arc(x, y, 1.5 + 4 * Math.sqrt(d.u / rmax), 0, 7); g2.fill(); g2.stroke(); }
       });
       function candle(d) {
-        const m = X(d.t + bar / 2), yh = Y(d.h), yl2 = Y(d.l), y1 = Y(Math.max(d.o, d.c)), h = Math.max(1, Y(Math.min(d.o, d.c)) - y1);
-        g2.rect(sn(m - 0.5), yh, 1, Math.max(1, yl2 - yh));
-        if (cwid > 2.2) g2.rect(sn(m - cwid / 2), y1, Math.max(px1, sn(cwid)), h);
+        const yh = Y(d.h), yl2 = Y(d.l), y1 = sn(Y(Math.max(d.o, d.c))), h = Math.max(1, sn(Y(Math.min(d.o, d.c))) - y1), xw = Math.round(X(d.t + bar / 2) * dpr - ww / 2);
+        g2.rect(xw / dpr, yh, ww / dpr, Math.max(1, yl2 - yh));
+        if (bwd > ww) g2.rect((xw - (bwd - ww) / 2) / dpr, y1, bwd / dpr, h);
       }
       if (mw) clip(g2, cw + ax, 0, mw, pBot, () => {
         const inR = bins.filter((q) => q.p >= ya && q.p <= yb), mmax = d3.max(inR, (q) => Math.max(q.l, q.s)) || 1; g2.globalAlpha = 0.85;
@@ -547,19 +542,27 @@
       return more;
     };
     // one repaint per screen frame, no matter how many finger moves arrive in between
-    let raf = 0, fling = null, crossAt = null;
+    let raf = 0, fling = null, crossAt = null, zq = null, hard = false;
+    // zoom by factor k while the time t stays exactly where it is on screen
+    const zoomBy = (t, k) => { const sp = VW.b - VW.a, q = okSpan(sp * k) / sp; VW.a = t - (t - VW.a) * q; VW.b = t + (VW.b - t) * q; };
     const frame = (now) => {
       raf = 0; if (!svg.node().isConnected) return;
       if (fling) {   // keep gliding after the finger lets go, slowing down smoothly
         const dt = Math.min(48, now - fling.t); fling.t = now; const sp = VW.b - VW.a, a0 = VW.a, dx = fling.v * dt; VW.a -= dx * sp / cw; VW.b -= dx * sp / cw;
         fling.v *= Math.exp(-dt / 325); clampV(); if (Math.abs(fling.v) < 0.02 || Math.abs(VW.a - a0) < sp * 1e-7) fling = null;
       }
-      ease = true; const more = draw(); ease = false;
+      if (zq) {   // buttons and mouse wheel: spread the zoom over a few frames
+        const dt = Math.min(48, Math.max(8, now - zq.at)); zq.at = now; let q = zq.l * (1 - Math.exp(-dt / 55)); if (Math.abs(zq.l) < 0.004) q = zq.l;
+        zoomBy(zq.t, Math.exp(q)); zq.l -= q; hard = true; if (!zq.l) zq = null;
+      }
+      // while zooming the price scale follows at once, so no candle ever leaves the chart; while panning it glides
+      ease = !hard; hard = false; const more = draw(); ease = false;
       if (crossAt) { const q = crossAt; crossAt = null; cross(q); }
-      if (fling || more) raf = requestAnimationFrame(frame);
+      if (fling || zq || more) raf = requestAnimationFrame(frame);
     };
     const sched = () => { sync(); if (!raf) raf = requestAnimationFrame(frame); };
-    CH.stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; fling = null; };
+    CH.zoom = (t, k) => { fling = null; zq = { t, l: (zq ? zq.l : 0) + Math.log(k), at: performance.now() }; if (!raf) raf = requestAnimationFrame(frame); };
+    CH.stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; fling = zq = null; };
     CH.recolor = () => { colors(); draw(); }; CH.view = () => [VW.a, VW.b, VW.lo, VW.hi];
     drLoad(coin); drUI();
     // ---- long/short ratio pane (top traders' positions vs all accounts) ----
@@ -578,7 +581,7 @@
       const ln = (k) => d3.line().defined((d) => isFinite(d[k])).x((d) => zx(d.t)).y((d) => yl(d[k]));
       g.append('path').attr('d', ln('a')(vis)).attr('class', 'lsa');
       g.append('path').attr('d', ln('p')(vis)).attr('class', 'lsp');
-      const tk = yl.ticks(2);
+      const tk = yl.ticks(2).filter((v, i, z) => !i || Math.abs(yl(v) - yl(z[i - 1])) >= 12);
       gLs.selectAll('text.lst').data(tk).join('text').attr('class', 'lst').attr('x', cw + 6).attr('y', (d) => yl(d) + 4).text((d) => d.toFixed(2));
       lsText(vis[vis.length - 1]);
     };
@@ -751,7 +754,7 @@
     const legend = (k, p) => {
       const ch = k.c / k.o - 1, cl = ch >= 0 ? 'u' : 'd';
       const l1 = el('div', 'l1');
-      if (phone) l1.append(el('span', 'sym', `${ft(k.t, tf)}·${tf}${k.live ? '未收' : ''}`), ' 收', V(fp(k.c), cl), V(pct(100 * ch, 2), cl));
+      if (compact) l1.append(el('span', 'sym', `${ft(k.t, tf)}·${tf}${k.live ? '未收' : ''}`), ' 收', V(fp(k.c), cl), V(pct(100 * ch, 2), cl));
       else l1.append(el('span', 'sym', `${coin} · ${tf}${k.live ? '（未收）' : ''}`), el('span', 'dt', ' ' + fdt(k.t, tf)), ' 開', V(fp(k.o), cl), ' 高', V(fp(k.h), cl), ' 低', V(fp(k.l), cl), ' 收', V(fp(k.c), cl), ' ', V(pct(100 * ch, 2), cl));
       const l2 = el('div', 'l2');
       if (p != null) {
@@ -759,12 +762,12 @@
         const below = p < px;
         const cum = below ? d3.sum(bins, (q) => (q.p >= p && q.p < px ? q.L : 0)) : d3.sum(bins, (q) => (q.p <= p && q.p > px ? q.S : 0));
         l2.append(`價位 ${fp(+p.toPrecision(6))}（${pct(100 * (p / px - 1), 2)}）${below ? '多單' : '空單'}強平：這格 `, V(money(below ? b.L : b.S)), '・到現價累積 ', V(money(cum)));
-      } else if (phone) l2.append('高 ', V(fp(k.h), cl), '　低 ', V(fp(k.l), cl), `　成交 ${money(k.v)}`);
-      else l2.append(`成交 ${money(k.v)}　拖曳移動、拖右邊價格軸拉伸、滑鼠停在圖上看任一價位的強平`);
+      } else if (compact) l2.append('高 ', V(fp(k.h), cl), '　低 ', V(fp(k.l), cl), `　成交 ${money(k.v)}`);
+      else l2.append(`成交 ${money(k.v)}` + (W > 900 ? '　滾輪縮放、拖曳移動、拖右邊價格軸拉伸' : ''));
       ov.replaceChildren(l1, l2);
     };
     const near = (t) => { const i = Math.max(0, Math.min(cd.length - 1, ixAt(cd, t - bar / 2))), a = cd[i], b = cd[i - 1]; return b && Math.abs(b.t + bar / 2 - t) < Math.abs(a.t + bar / 2 - t) ? b : a; };
-    CH.redraw = () => sched();
+    CH.redraw = () => { hard = true; sched(); };
     const cross = (e) => {
       const [mx, my] = Array.isArray(e) ? e : d3.pointer(e, svg.node());
       if (my < mt || my > H - mb || mx > cw + ax) return;
@@ -796,13 +799,13 @@
       sched();
     };
     const stretchY = (dy) => { freeze(); const m = (VW.lo + VW.hi) / 2, k = Math.exp(dy * 0.006); VW.lo = m - (m - VW.lo) * k; VW.hi = m + (VW.hi - m) * k; sched(); };
-    const zoomAt = (x, k) => { const t = +zx.invert(Math.max(0, Math.min(cw, x))); VW.a = t - (t - VW.a) * k; VW.b = t + (VW.b - t) * k; sched(); };
+    const tAt = (x) => VW.a + Math.max(0, Math.min(cw, x)) / cw * (VW.b - VW.a);
     node.addEventListener('pointerdown', (e) => {
-      box0 = null; const [x, y] = loc(e); fling = null; TR.length = 0; if (e.pointerType !== 'mouse') box0 = node.getBoundingClientRect();
+      box0 = null; const [x, y] = loc(e); fling = zq = null; TR.length = 0; if (e.pointerType !== 'mouse') box0 = node.getBoundingClientRect();
       P.set(e.pointerId, [x, y]);
       try { node.setPointerCapture(e.pointerId); } catch (_) {}
       clearTimeout(lp);
-      if (P.size === 2) { const [p1, p2] = [...P.values()]; pinch = { d: Math.abs(p1[0] - p2[0]) || 1, mx: (p1[0] + p2[0]) / 2, my: (p1[1] + p2[1]) / 2 }; mode = 'pinch'; hideX(); return; }
+      if (P.size === 2) { const [p1, p2] = [...P.values()]; const mx = (p1[0] + p2[0]) / 2; pinch = { d: Math.max(24, Math.hypot(p1[0] - p2[0], p1[1] - p2[1])), t: tAt(mx), sp: VW.b - VW.a, my: (p1[1] + p2[1]) / 2 }; mode = 'pinch'; hideX(); return; }
       mode = region(x, y); moved = 0; sx = lx = x; sy = ly = y;
       const tol = e.pointerType === 'mouse' ? 7 : 16;
       if (mode === 'plot' && x <= cw && y <= pBot) {
@@ -834,12 +837,11 @@
       if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') cross([x, y]); return; }
       P.set(e.pointerId, [x, y]);
       if (mode === 'pinch' && P.size === 2) {
-        const [p1, p2] = [...P.values()]; const d = Math.abs(p1[0] - p2[0]) || 1, mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2;
-        const k = pinch.d / d; const t = +zx.invert(mx);
-        VW.a = t - (t - VW.a) * k; VW.b = t + (VW.b - t) * k;
-        const sp = VW.b - VW.a; VW.a -= (mx - pinch.mx) * sp / cw; VW.b -= (mx - pinch.mx) * sp / cw;
-        if (Math.abs(my - pinch.my) > 0.5) { freeze(); const r = (VW.hi - VW.lo) / (pBot - mt); VW.lo += (my - pinch.my) * r; VW.hi += (my - pinch.my) * r; }
-        pinch = { d, mx, my }; sched(); return;
+        // the time under the fingers when they landed stays under them; any direction of pinching counts
+        const [p1, p2] = [...P.values()], d = Math.max(24, Math.hypot(p1[0] - p2[0], p1[1] - p2[1])), mx = Math.max(0, Math.min(cw, (p1[0] + p2[0]) / 2)), my = (p1[1] + p2[1]) / 2;
+        const sp = okSpan(pinch.sp * pinch.d / d); VW.a = pinch.t - mx / cw * sp; VW.b = VW.a + sp;
+        if (!VW.auto) { const r = (VW.hi - VW.lo) / (pBot - mt); VW.lo += (my - pinch.my) * r; VW.hi += (my - pinch.my) * r; }
+        pinch.my = my; hard = true; sched(); return;
       }
       const dx = x - lx, dy = y - ly; lx = x; ly = y; moved = Math.max(moved, Math.hypot(x - sx, y - sy));
       if (mode === 'draw' || mode === 'handle' || mode === 'move') {
@@ -849,7 +851,7 @@
         else { const o = DRG.orig, dt = t - DRG.t0, dp = pr - DRG.p0; d.p1 = o.p1 + dp; if (d.type !== 'h') { d.t1 = o.t1 + dt; d.t2 = o.t2 + dt; if (isPos(d)) { d.tp = o.tp + dp; d.sl = o.sl + dp; renderPos(); } else d.p2 = o.p2 + dp; } }
         sched(); return;
       }
-      if (mode === 'plot' && moved >= 8) { clearTimeout(lp); mode = 'pan'; hideX(); }
+      if ((mode === 'plot' || mode === 'after') && moved >= 8) { clearTimeout(lp); mode = 'pan'; hideX(); }
       if (mode === 'pan') {
         // price follows the finger once the drag is clearly vertical, or once auto-fit is already off
         const vert = !VW.auto || Math.abs(y - sy) > 24 && Math.abs(y - sy) > 0.6 * Math.abs(x - sx);
@@ -857,13 +859,13 @@
         panXY(dx, vert ? dy : 0);
       } else if (mode === 'cross') cross([x, y]);
       else if (mode === 'yaxis') stretchY(dy);
-      else if (mode === 'xaxis') { const c = VW.b - (VW.b - VW.a) * 0.1; const k = Math.exp(-dx * 0.006); VW.a = c - (c - VW.a) * k; VW.b = c + (VW.b - c) * k; sched(); }
+      else if (mode === 'xaxis') { zoomBy(VW.b - (VW.b - VW.a) * 0.1, Math.exp(-dx * 0.006)); hard = true; sched(); }
       if (mode === 'pan' && e.pointerType === 'mouse') crossAt = [x, y];
     });
     const up = (e) => {
       if (!P.has(e.pointerId)) return;
       P.delete(e.pointerId); clearTimeout(lp); if (!P.size) box0 = null;
-      if (mode === 'pinch') { if (!P.size) mode = null; else { const [q] = [...P.values()]; mode = 'pan'; lx = q[0]; ly = q[1]; sx = lx; sy = ly; moved = 99; } return; }
+      if (mode === 'pinch') { if (!P.size) mode = null; else { const [q] = [...P.values()]; mode = 'after'; lx = q[0]; ly = q[1]; sx = lx; sy = ly; moved = 0; } return; }   // the finger left behind only pans once it really moves
       if (mode === 'pan' && e.type === 'pointerup' && moved >= 8 && TR.length > 1 && e.timeStamp - TR[TR.length - 1][0] < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const q = TR[0], z = TR[TR.length - 1], v = (z[1] - q[1]) / Math.max(8, z[0] - q[0]);
         if (Math.abs(v) > 0.12) { fling = { v: Math.max(-4, Math.min(4, v)), t: performance.now() }; if (gX.style('display') !== 'none') hideX(); sched(); }
@@ -891,15 +893,19 @@
     node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
     // in the page, #kc has touch-action:pan-y: a vertical swipe scrolls the page, a sideways drag moves the chart.
     // Gestures that need both directions (crosshair after long-press, price/time axis, drawing, editing, two fingers) keep the page still.
-    node.addEventListener('touchmove', (e) => { if (['cross', 'yaxis', 'xaxis', 'draw', 'handle', 'move', 'pinch'].includes(mode) || e.touches.length > 1 || document.body.classList.contains('chartfull')) e.preventDefault(); }, { passive: false });
+    node.addEventListener('touchmove', (e) => { if (['cross', 'yaxis', 'xaxis', 'draw', 'handle', 'move', 'pinch', 'after'].includes(mode) || e.touches.length > 1 || document.body.classList.contains('chartfull')) e.preventDefault(); }, { passive: false });
     node.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !P.size) hideX(); });
     node.addEventListener('dblclick', (e) => { if (DR.tool || DR.sel) return; const [x, y] = loc(e); if (region(x, y) === 'yaxis') { VW.auto = true; autoBtn(); draw(); } else $('z-reset').click(); });
     node.addEventListener('wheel', (e) => {
-      e.preventDefault(); const [x, y] = loc(e);
-      if (region(x, y) === 'yaxis') { stretchY(e.deltaY * 0.4); return; }
-      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { panXY(-(e.deltaX || e.deltaY), 0); return; }
-      zoomAt(x, Math.exp(e.deltaY * 0.0015));
+      e.preventDefault(); const [x, y] = loc(e), un = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 300 : 1, wy = Math.max(-150, Math.min(150, e.deltaY * un)), wx = e.deltaX * un;
+      if (e.ctrlKey) { zoomBy(tAt(x), Math.exp(wy * 0.01)); hard = true; sched(); return; }   // pinching on a trackpad
+      if (region(x, y) === 'yaxis') { stretchY(wy * 0.4); return; }
+      if (e.shiftKey || Math.abs(wx) > Math.abs(wy)) { panXY(-(wx || wy), 0); return; }
+      CH.zoom(tAt(x), Math.exp(wy * 0.0016));
     }, { passive: false });
+    // Safari has its own pinch events: stop the page from zooming, and use them for the trackpad on a Mac
+    let gs = 1; node.addEventListener('gesturestart', (e) => { e.preventDefault(); gs = 1; });
+    node.addEventListener('gesturechange', (e) => { e.preventDefault(); if (P.size || !e.scale) return; zoomBy(tAt(loc(e)[0]), gs / e.scale); gs = e.scale; hard = true; sched(); });
     // live updates (used by the always-on web version): merge the newest candle and price without rebuilding the chart
     CH.live = (k, p) => {
       if (p > 0) px = p;
@@ -918,7 +924,9 @@
     draw();
     legend(cd[cd.length - 1], null); renderPos();
   };
-  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const w = $('kc').clientWidth; if (w && Math.abs(w - lastW) > 20) drawChart(); }, 200); });
+  // redraw whenever the chart box really changes size: rotating, full screen, browser bars sliding away
+  let rz = 0; const refit = () => { rz = 0; const k = $('kc'), w = k.clientWidth, h = k.clientHeight; if (!w || !h || Math.abs(w - lastW) <= 1 && Math.abs(h - lastH) <= 1) return; if (CH.busy && CH.busy()) { rz = setTimeout(refit, 150); return; } drawChart(); };
+  if (window.ResizeObserver) new ResizeObserver(() => { if (!rz) rz = requestAnimationFrame(refit); }).observe($('kc')); else window.addEventListener('resize', refit);
 
   // ---------- what to do with a signal (based on backtest results, addenda 13/51/66/67/111/113) ----------
   const advise = (reasons) => {
