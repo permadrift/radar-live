@@ -29,8 +29,10 @@
   // ---------- state ----------
   const store = { get(k, d) { try { const v = localStorage.getItem('radar.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('radar.' + k, JSON.stringify(v)); } catch {} } };
+  // liquidation strip: 0 off, 1 narrow, 2 wide, or a share of the chart width chosen by dragging
+  const okStrip = (v) => ([0, 1, 2].includes(v) || typeof v === 'number' && v >= 0.04 && v <= 0.36 ? v : 1);
   const S = { coin: store.get('coin', 'BTC'), tf: store.get('tf', '1h'), layer: 0, zt: null,
-    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', true) !== false, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, strip: [0, 1, 2].includes(store.get('strip', 1)) ? store.get('strip', 1) : 1, mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set(store.get('fav', [])) };
+    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', true) !== false, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, wml: store.get('wml', true) !== false, strip: okStrip(store.get('strip', 1)), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set(store.get('fav', [])) };
   const D = {};
   const mapCoins = new Set();
   const coinIx = new Map(); const coinOf = (s) => coinIx.get(s);
@@ -149,13 +151,18 @@
   $('pk-x').addEventListener('click', () => { $('picker').hidden = true; const o = $('pick-open'); if (o) o.setAttribute('aria-expanded', 'false'); });
 
   // ---------- chart tab ----------
+  // 24h change next to the coin name: same row as the coin chips, so the two never disagree (live.js calls this after each ticker update)
+  const headChg = () => {
+    const r = coinOf(S.coin) || D.liqsheet.find((x) => x.symbol === S.coin); if (!r) return;
+    const e = $('c-chg'); e.textContent = '24h ' + pct(100 * n(r.chg24)); e.className = 'pill ' + ud(n(r.chg24));
+  };
   const renderCoinHead = () => {
     const r = D.liqsheet.find((x) => x.symbol === S.coin), c7 = coinOf(S.coin);
     const w7 = $('c-r7'); w7.hidden = !c7 || c7.r7 === '' || !isFinite(n(c7.r7)); if (!w7.hidden) { w7.textContent = '7 日 ' + pct(100 * n(c7.r7)); w7.className = 'pill ' + ud(n(c7.r7)); }
     if (!r) {
       if (!c7) return;
       $('c-name').textContent = c7.symbol; $('c-px').textContent = fp(n(c7.price));
-      const g = $('c-chg'); g.textContent = '24h ' + pct(100 * n(c7.chg24)); g.className = 'pill ' + ud(n(c7.chg24));
+      headChg();
       $('c-oi').textContent = '24h 成交 ' + money(1e6 * n(c7.vol24_m)); $('c-kpis').replaceChildren();
       const hh = D.hot.find((x) => x.symbol === S.coin), pn = el('div', 'panel'); pn.style.marginTop = '16px';
       if (hh && hh.reasons) pn.append(tagList(hh.reasons), advBox(hh.reasons)); else pn.append(el('p', 'hint', '這個幣沒有異常訊號。'));
@@ -164,7 +171,7 @@
     }
     $('c-name').textContent = r.symbol;
     $('c-px').textContent = fp(n(r.price));
-    const c = $('c-chg'); c.textContent = '24h ' + pct(100 * n(r.chg24)); c.className = 'pill ' + ud(n(r.chg24));
+    headChg();
     const o = $('c-oi'); o.textContent = 'OI ' + money(1e6 * n(r.oi_m)) + '（24h ' + pct(100 * n(r.oi24)) + '）'; o.className = 'pill';
     const k = $('c-kpis'); k.replaceChildren();
     const kpi = (lab, val, cls, sub) => { const d = el('div', 'kpi ' + (cls || '')); d.append(el('small', null, lab), el('b', val.length > 9 ? 'sm' : null, val)); if (sub) d.append(el('small', null, sub)); k.appendChild(d); };
@@ -194,13 +201,13 @@
     if (full && window.innerWidth > window.innerHeight && btn.id === 'dr-more-b') { y.left = B.right - P.left + 8 + 'px'; y.bottom = '8px'; y.maxHeight = P.height - 60 + 'px'; return; }
     if (below >= 300 || below >= above) { y.top = B.bottom - P.top + 8 + 'px'; if (full) y.maxHeight = below + 'px'; } else { y.bottom = P.bottom - B.top + 8 + 'px'; if (full) y.maxHeight = above + 'px'; }
   };
-  const LAY = { heat: 'heatOn', dots: 'dots', ls: 'lsOn', ema: 'ema', hl: 'hl', sess: 'sess', lvl: 'lvl', slv: 'slv' };
-  const T0 = { heat: false, dots: false, ls: false, ema: false, hl: false, sess: false, lvl: false, slv: false, strip: 0, layer: 0 };
-  const PRE = [['預設', { ...T0, heat: true, ls: true, hl: true, sess: true, lvl: true, strip: 1 }], ['乾淨', T0], ['看盤別', { ...T0, sess: true, lvl: true, slv: true }],
-    ['看強平', { ...T0, heat: true, dots: true, ls: true, hl: true, strip: 2 }], ['看趨勢', { ...T0, ema: true, hl: true, lvl: true }]];
+  const LAY = { heat: 'heatOn', dots: 'dots', ls: 'lsOn', ema: 'ema', hl: 'hl', sess: 'sess', lvl: 'lvl', slv: 'slv', wml: 'wml' };
+  const T0 = { heat: false, dots: false, ls: false, ema: false, hl: false, sess: false, lvl: false, slv: false, wml: false, strip: 0, layer: 0 };
+  const PRE = [['預設', { ...T0, heat: true, ls: true, hl: true, sess: true, lvl: true, wml: true, strip: 1 }], ['乾淨', T0], ['看盤別', { ...T0, sess: true, lvl: true, slv: true, wml: true }],
+    ['看強平', { ...T0, heat: true, dots: true, ls: true, hl: true, strip: 2 }], ['看趨勢', { ...T0, ema: true, hl: true, lvl: true, wml: true }]];
   const nowTpl = () => { const o = { strip: S.strip, layer: S.layer }; Object.keys(LAY).forEach((k) => { o[k] = S[LAY[k]]; }); return o; };
   // saved templates are checked every time they are read (they can come from an imported backup)
-  const tplOk = (v) => { const o = v && typeof v === 'object' ? v : {}, r = { strip: [0, 1, 2].includes(o.strip) ? o.strip : 1, layer: [0, 1, 8, 24].includes(o.layer) ? o.layer : 0 }; Object.keys(LAY).forEach((k) => { r[k] = o[k] === true; }); if (TFMS[o.tf]) r.tf = o.tf;
+  const tplOk = (v) => { const o = v && typeof v === 'object' ? v : {}, r = { strip: o.strip === undefined ? 1 : okStrip(o.strip), layer: [0, 1, 8, 24].includes(o.layer) ? o.layer : 0 }; Object.keys(LAY).forEach((k) => { r[k] = o[k] === true; }); if (TFMS[o.tf]) r.tf = o.tf;
     const c = {}, y = {}; Object.keys(TCOL).forEach((k) => { if (o.col && isCol(o.col[k])) c[k] = o.col[k].toLowerCase(); }); STYLED.forEach((k) => { if (o.sty && o.sty[k]) y[k] = okSty(o.sty[k]); }); r.col = c; r.sty = y; return r; };
   const tpls = () => { const a = store.get('tpl', []); return (Array.isArray(a) ? a : []).filter((x) => x && typeof x.n === 'string' && x.n.trim()).slice(0, 12).map((x) => ({ n: x.n.trim().slice(0, 12), v: tplOk(x.v) })); };
   const same = (v) => { const q = nowTpl(); return Object.keys(q).every((k) => q[k] === v[k]) && (!v.tf || v.tf === S.tf); };
@@ -396,7 +403,7 @@
     e.target.blur(); renderPos(); if (CH.redraw) CH.redraw(); }));
 
   // ---------- backup: move favourites, drawings and settings to another device or address ----------
-  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|sess|lvl|slv|strip|tpl)$/;
+  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|sess|lvl|slv|wml|strip|tpl)$/;
   $('bk-out').addEventListener('click', () => {
     const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (KEEP.test(k)) o[k] = localStorage.getItem(k); }
     const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'radar', v: 1, data: o })], { type: 'application/json' })); a.download = 'radar-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -420,6 +427,15 @@
   const DAY = 864e5, SES = [['亞洲', '#e3b341'], ['倫敦', '#58a6e8'], ['紐約', '#4fc28b'], ['午盤', '#a78bfa']];
   // sessions of the UTC day that starts at D (weekdays only): Asia 08-10 Taipei; London 02-05, New York 07-10, afternoon 13:30-16 New York time
   const sesOf = (D) => { const w = new Date(D).getUTCDay(); if (!w || w === 6) return []; const o = nyOff(D + 12 * 36e5); return [[0, 2], [2 - o, 5 - o], [7 - o, 10 - o], [13.5 - o, 16 - o]].map(([a, b], i) => ({ i, a: D + a * 36e5, b: D + b * 36e5 })); };
+  // previous week (Monday to Sunday) and previous calendar month, from daily candles that start 00:00 UTC
+  const bigLevels = (rows, now) => {
+    const D = Math.floor(now / DAY) * DAY, W = D - (new Date(D).getUTCDay() + 6) % 7 * DAY, y = new Date(now).getUTCFullYear(), m = new Date(now).getUTCMonth(), M = Date.UTC(y, m, 1), M0 = Date.UTC(y, m - 1, 1), out = [];
+    for (const [a, b, h, l, c] of [[W - 7 * DAY, W, 'PWH', 'PWL', '#2dd4bf'], [M0, M, 'PMH', 'PML', '#c9a2ff']]) {
+      const z = rows.filter((r) => r.t >= a && r.t < b); if (z.length !== Math.round((b - a) / DAY)) continue;   // incomplete history: show nothing rather than a wrong price
+      const H = d3.greatest(z, (r) => r.h), L = d3.least(z, (r) => r.l); out.push({ n: h, day: 1, c, p: H.h, t: H.t }, { n: l, day: 1, c, p: L.l, t: L.t });
+    }
+    return out;
+  };
   // highest / lowest price of today and yesterday (day starts 00:00 UTC = 08:00 Taipei) and of the latest four sessions, from 15-minute candles
   const levels = (rows, px, now) => {
     const D = Math.floor(now / DAY) * DAY, out = { day: [], ses: [] }, Q = 9e5;
@@ -457,7 +473,7 @@
     let px = LIVE ? cd[cd.length - 1].c : n(info.price); const bar = TFMS[tf];
     const W = box.clientWidth || 360, H = box.clientHeight || 420; lastW = W; lastH = H;
     const phone = W < 520, compact = W < 640 || H < 360;   // compact: short legend
-    const mw = !bins.length || !S.strip ? 0 : S.strip === 2 ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : Math.max(28, Math.round(W * (phone ? 0.08 : 0.07))), ax = phone ? 54 : 64, cw = W - mw - ax, mt = (H < 360 ? 28 : 40) + (S.ema ? 15 : 0), sH = S.sess && bar <= 36e5 ? 14 : 0, mb = 22 + sH;
+    const mw = !bins.length || !S.strip ? 0 : S.strip === 2 ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : S.strip === 1 ? Math.max(28, Math.round(W * (phone ? 0.08 : 0.07))) : Math.max(20, Math.round(W * S.strip)), ax = phone ? 54 : 64, cw = W - mw - ax, mt = (H < 360 ? 28 : 40) + (S.ema ? 15 : 0), sH = S.sess && bar <= 36e5 ? 14 : 0, mb = 22 + sH;
     const lsPer = tf === '1m' || tf === '5m' || tf === '15m' ? '5m' : '1H';
     const lsr = S.lsOn && D.lsr ? D.lsr.filter((r) => r.sym === coin && r.period === lsPer).map((r) => ({ t: n(r.t), a: n(r.acct), p: n(r.top_pos) })).sort((a, b) => a.t - b.t) : [];
     const lsH = lsr.length ? Math.round((H - mt - mb) * 0.17) : 0;
@@ -513,6 +529,10 @@
     if (lsH) svg.append('line').attr('x1', 0).attr('x2', cw).attr('y1', lsBot + 4).attr('y2', lsBot + 4).attr('class', 'sep');
     const lsLab = lsH ? svg.append('text').attr('x', 6).attr('y', pBot + 16).attr('class', 'lslab') : null;
     svg.append('line').attr('x1', cw).attr('x2', cw).attr('y1', 0).attr('y2', H - mb).attr('class', 'sep');
+    if (mw) {   // name of the strip, and the line shown while its width is being dragged
+      const g = svg.append('g').attr('class', 'stripl').attr('transform', `translate(${cw + ax + mw / 2},${pBot + 16})`); g.append('text').attr('text-anchor', 'middle').text('強平'); g.append('text').attr('text-anchor', 'middle').attr('y', 14).text('↔');
+    }
+    const stripG = svg.append('line').attr('y1', 0).attr('y2', H - mb).attr('class', 'stripg').style('display', 'none');
     const gNow = svg.append('g');
     const gDrAx = svg.append('g');
     const gX = svg.append('g').style('pointer-events', 'none').style('display', 'none');
@@ -571,7 +591,7 @@
       clear(gA); if (two) clear(gB);
       clip(g1, 0, 0, cw, pBot, () => {
         g1.fillStyle = COL.edge; for (const v of yt) g1.fillRect(0, sn(Y(v)), cw, Math.max(px1, 1));
-        for (const q of lvShow()) { const y = Y(q.p), x1 = Math.max(0, X(q.t)), x2 = q.end ? Math.min(cw, X(q.end)) : cw; if (y < 0 || y > pBot || x2 <= x1) continue; g1.save(); g1.strokeStyle = q.c; g1.globalAlpha = q.end ? 0.4 : 0.9; g1.lineWidth = 1; g1.setLineDash(q.day ? [6, 4] : [2, 3]); g1.beginPath(); g1.moveTo(x1, sn(y)); g1.lineTo(x2, sn(y)); g1.stroke(); g1.restore(); }
+        for (const q of lvShow()) { const y = Y(q.p), x1 = Math.max(0, X(q.t)), x2 = q.end ? Math.min(cw, X(q.end)) : cw; if (y < mt || y > pBot || x2 <= x1) continue; g1.save(); g1.strokeStyle = q.c; g1.globalAlpha = q.end ? 0.4 : 0.9; g1.lineWidth = 1; g1.setLineDash(q.day ? [6, 4] : [2, 3]); g1.beginPath(); g1.moveTo(x1, sn(y)); g1.lineTo(x2, sn(y)); g1.stroke(); g1.restore(); }
         for (const d of heatK) {
           const x = X(d.t), w = Math.max(1, 36e5 / bw); if (x + w < 0 || x > cw) continue;
           const y = Y(d.p * 1.0025), h = Math.max(1, Y(d.p / 1.0025) - y); if (y > pBot || y + h < 0) continue;
@@ -607,13 +627,14 @@
     // time left until this candle closes
     const left = () => { const L = cd[cd.length - 1], r = Math.floor((L.t + bar - Date.now()) / 1000); if (r < 0 || r > bar / 1000) return null; const h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60); return h ? pad(h) + ':' + pad(m) + ':' + pad(r % 60) : pad(m) + ':' + pad(r % 60); };
     let nowH = 18; const cdT = setInterval(() => { if (!svg.node().isConnected) { clearInterval(cdT); return; } const e = gNow.select('.nowcd'), v = left(); if (!e.empty() && v) e.text(v); }, 1000);
-    let LV = { day: [], ses: [] }, lvK = '';
+    let LV = { day: [], ses: [] }, lvK = '', BIG = [], bigK = '';
     const getLv = () => {
+      const dr = S.wml && window.RADAR_1d ? window.RADAR_1d(coin) : null, dk = dr ? dr.at + '|' + dr.length + '|' + Math.floor(Date.now() / DAY) : ''; if (dk !== bigK) { bigK = dk; BIG = dr ? bigLevels(dr, Date.now()) : []; }
       if (!S.lvl && !S.slv || tf === '1d') return LV = { day: [], ses: [] };
       const rows = window.RADAR_15m ? window.RADAR_15m(coin) : D.candles.filter((r) => r.sym === coin && r.tf === '15m').map((r) => ({ t: n(r.t), h: n(r.h), l: n(r.l) })).sort((a, b) => a.t - b.t);
       if (!rows || !rows.length) return LV; const now = Date.now(), k = rows.length + '|' + rows[rows.length - 1].t + '|' + rows.at + '|' + px + '|' + Math.floor(now / 6e4); if (k !== lvK) { lvK = k; LV = levels(rows, px, now); } return LV;
     };
-    const lvShow = () => [...(S.lvl ? LV.day : []), ...(S.slv ? LV.ses : [])];
+    const lvShow = () => [...(S.lvl ? LV.day : []), ...(S.wml ? BIG : []), ...(S.slv ? LV.ses : [])];
     const drawSes = () => {
       gSes.selectAll('*').remove(); if (!sH) return;
       for (let d = Math.floor(VW.a / DAY) * DAY - DAY; d <= VW.b; d += DAY) for (const q of sesOf(d)) {
@@ -872,8 +893,11 @@
       for (const q of lvShow()) {
         if (q.end) continue; const y = pY(q.p), x0 = Math.max(0, tX(q.t)); if (y < mt || y > pBot || x0 > cw - 20) continue; const sp = [];
         for (let x = cw - 3; x > x0 + 24 && sp.length < 40; x -= 14) sp.push([x, y - 3, 1], [x, y + 11, 1]);
-        const day = q.day; lab(day ? 1.2 : 1.8, sp.length ? sp : [[cw - 3, y - 3, 1], [cw - 3, y + 11, 1]], q.n, 'lvt', q.c, true); if (day) axLab(q.p, q.c, 3);
+        const day = q.day; lab(day ? (q.n[1] === 'W' || q.n[1] === 'M' ? 1.1 : 1.2) : 1.8, sp.length ? sp : [[cw - 3, y - 3, 1], [cw - 3, y + 11, 1]], q.n, 'lvt', q.c, true); if (day) axLab(q.p, q.c, 3);
       }
+      // levels outside the picture: the nearest one above and below, written at the edge with an arrow
+      const far = lvShow().filter((q) => q.day), up = d3.least(far.filter((q) => pY(q.p) < mt), (q) => q.p), dn = d3.greatest(far.filter((q) => pY(q.p) > pBot), (q) => q.p);
+      for (const [q, y, a] of [[up, mt + 8, '↑ '], [dn, pBot - 5, '↓ ']]) if (q) { const sp = []; for (let x = cw - 4; x > 100 && sp.length < 14; x -= 24) sp.push([x, y, 1]); lab(1.9, sp, a + q.n + ' ' + fp(+q.p.toPrecision(6)), 'lvt', q.c, true); }
       if (S.hl && vis.length > 3) {   // highest and lowest price on screen, like trading terminals show
         const mid = (d) => tX(d.t + bar / 2), a = d3.greatest(vis, (d) => d.h), b = d3.least(vis, (d) => d.l);
         for (const [d, v, below] of [[a, a.h, 0], [b, b.l, 1]]) { const x = mid(d), y = pY(v) + (below ? 11 : -3); if (x > 0 && x < cw) lab(1.5, x > cw / 2 ? [[x - 5, y, 1], [x + 5, y]] : [[x + 5, y], [x - 5, y, 1]], fp(v), 'hltx', x > cw / 2 ? 'var(--mute)' : 'var(--mute)'); }
@@ -952,7 +976,7 @@
     let mode = null, lp = null, moved = 0, sx = 0, sy = 0, lx = 0, ly = 0, pinch = null, lastTap = 0;
     let box0 = null;   // chart position, measured once per touch
     const loc = (e) => { const r = box0 || node.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
-    const region = (x, y) => (y > H - mb ? 'xaxis' : x > cw && x <= cw + ax && y <= pBot ? 'yaxis' : 'plot');
+    const region = (x, y) => (mw && x > cw + ax && y <= pBot + 34 ? 'strip' : y > H - mb ? 'xaxis' : x > cw && x <= cw + ax && y <= pBot ? 'yaxis' : 'plot');
     const freeze = () => { if (VW.auto) { VW.auto = false; autoBtn(); } };
     const panXY = (dx, dy) => {
       const sp = VW.b - VW.a; VW.a -= dx * sp / cw; VW.b -= dx * sp / cw;
@@ -969,6 +993,7 @@
       if (P.size === 2) { const [p1, p2] = [...P.values()]; const mx = (p1[0] + p2[0]) / 2; pinch = { d: Math.max(24, Math.hypot(p1[0] - p2[0], p1[1] - p2[1])), t: tAt(mx), sp: VW.b - VW.a, my: (p1[1] + p2[1]) / 2 }; mode = 'pinch'; hideX(); return; }
       mode = region(x, y); moved = 0; sx = lx = x; sy = ly = y;
       const tol = e.pointerType === 'mouse' ? 7 : 16;
+      if (mode === 'strip') { hideX(); stripG.style('display', null).attr('x1', cw + ax).attr('x2', cw + ax); return; }
       if (mode === 'plot' && x <= cw && y <= pBot) {
         const t = +zx.invert(x), pr = DR.tool ? snap(t, zy.invert(y), e.pointerType !== 'mouse') : zy.invert(y);
         if (DR.tool) {
@@ -1012,6 +1037,7 @@
         else { const o = DRG.orig, dt = t - DRG.t0, dp = pr - DRG.p0; d.p1 = o.p1 + dp; if (d.type !== 'h') { d.t1 = o.t1 + dt; d.t2 = o.t2 + dt; if (isPos(d)) { d.tp = o.tp + dp; d.sl = o.sl + dp; renderPos(); } else d.p2 = o.p2 + dp; } }
         sched(); return;
       }
+      if (mode === 'strip') { const q = Math.max(W * 0.64, Math.min(W - 6, cw + ax + x - sx)); stripG.attr('x1', q).attr('x2', q); return; }
       if ((mode === 'plot' || mode === 'after') && moved >= 8) { clearTimeout(lp); mode = 'pan'; hideX(); }
       if (mode === 'pan') {
         // price follows the finger once the drag is clearly vertical, or once auto-fit is already off
@@ -1038,6 +1064,12 @@
         drUI(); draw(); mode = null; return;
       }
       if (mode === 'handle' || mode === 'move') { if (moved >= 3) drSave(); else if (mode === 'move') { /* tap on the selected shape keeps it selected */ } drUI(); draw(); mode = null; return; }
+      if (mode === 'strip') {   // drag = new width (dragged shut = off), tap = what is this
+        mode = null; stripG.style('display', 'none'); if (e.type !== 'pointerup') return;
+        if (moved >= 8) { const w = mw - (lx - sx); S.strip = w < 14 ? 0 : Math.max(0.04, Math.min(0.36, w / W)); saveLay(); layUI(); drawChart(); }
+        else { $('lay-btn').click(); if (!$('lay').hidden) $('strip-seg').previousElementSibling.scrollIntoView({ block: 'start' }); }
+        return;
+      }
       if (mode === 'drawn') { mode = null; return; }
       if (moved < 8 && e.type === 'pointerup' && (mode === 'plot' || mode === 'pan') && lx <= cw) {
         const hit = hitAny(lx, ly, e.pointerType === 'mouse' ? 7 : 14);
@@ -1054,7 +1086,7 @@
     node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
     // in the page, #kc has touch-action:pan-y: a vertical swipe scrolls the page, a sideways drag moves the chart.
     // Gestures that need both directions (crosshair after long-press, price/time axis, drawing, editing, two fingers) keep the page still.
-    node.addEventListener('touchmove', (e) => { if (['cross', 'yaxis', 'xaxis', 'draw', 'handle', 'move', 'pinch', 'after'].includes(mode) || e.touches.length > 1 || document.body.classList.contains('chartfull')) e.preventDefault(); }, { passive: false });
+    node.addEventListener('touchmove', (e) => { if (['cross', 'yaxis', 'xaxis', 'strip', 'draw', 'handle', 'move', 'pinch', 'after'].includes(mode) || e.touches.length > 1 || document.body.classList.contains('chartfull')) e.preventDefault(); }, { passive: false });
     node.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !P.size) hideX(); });
     node.addEventListener('dblclick', (e) => { if (DR.tool || DR.sel) return; const [x, y] = loc(e); if (region(x, y) === 'yaxis') { VW.auto = true; autoBtn(); draw(); } else $('z-reset').click(); });
     node.addEventListener('wheel', (e) => {
@@ -1097,7 +1129,7 @@
     let lv = 'watch';
     if (R.includes('★')) {
       lv = 'try';
-      out.push('★ 1h 空單回補（唯一回測通過）：回測做法是下一根 1h 開盤做多、抱 12 小時到時平倉。2024–26 年平均每筆 +1.7%～+2.7%（扣費後），但 2022 年是虧的、賺錢靠少數大行情，目前只在模擬。要跟就用最小倉位；止損可放在下方最近的多單強平堆外側（這一點沒回測過）。');
+      out.push('★ 1h 空單回補（還沒通過完整驗證，只供觀察）：回測做法是下一根 1h 開盤做多、抱 12 小時到時平倉。2024–26 年平均每筆 +1.7%～+2.7%（扣費後），但 2022 年是虧的、賺錢靠少數大行情，目前只在模擬，不是進場建議。');
     }
     if (has(/異常漲/)) {
       if (lv !== 'try') lv = 'no';
@@ -1115,7 +1147,7 @@
     const m = R.match(/(上方|下方) ([\d.]+)% 有(多|空)單強平堆 ([\d.]+M)/);
     if (m) out.push(`${m[1]} ${m[2]}% 有${m[3]}單強平堆（${m[4]}）：價格可能去掃這裡。止損不要放在堆裡面，放到堆的外側；回測「磁吸」沒有優勢，不要拿它當進場理由。`);
     if (!out.length) out.push('沒有特別狀況，照你原本的計畫。');
-    const name = { try: '可小試（模擬中）', no: '別追', watch: '觀察就好' }[lv];
+    const name = { try: '只供觀察（模擬中）', no: '別追', watch: '觀察就好' }[lv];
     return { lv, name, lines: out };
   };
   const advBox = (reasons, max = 99) => {
@@ -1241,5 +1273,5 @@
   });
 
   loadAll().catch((err) => { const l = $('load'); if (l) l.textContent = '資料載入失敗，請重新整理。（' + err.message + '）'; });
-  window.RADAR = { levels, nyOff, sesOf, D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, renderPick, fp, pct, n };
+  window.RADAR = { levels, bigLevels, nyOff, sesOf, D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, headChg, renderPick, fp, pct, n };
 }

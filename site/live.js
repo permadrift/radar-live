@@ -123,6 +123,17 @@
     return q.rows;
   };
 
+  // ---- 日線（UTC 00:00 開始，算上週、上個月高低用）：每個幣每小時最多一次 ----
+  const Q1 = {};
+  window.RADAR_1d = (c) => {
+    const q = Q1[c] || (Q1[c] = { rows: null, at: 0, busy: false });
+    if (!q.busy && Date.now() - q.at > 36e5 && !document.hidden) {
+      q.busy = true; q.at = Date.now();
+      api(`market/candles?instId=${inst(c)}&bar=1Dutc&limit=70`).then((d) => { q.rows = d.slice().reverse().map((a) => ({ t: +a[0], h: +a[2], l: +a[3] })); q.rows.at = q.at; if (R.S.coin === c && R.CH.redraw && !(R.CH.busy && R.CH.busy())) R.CH.redraw(); }).catch(() => { q.at = Date.now() - 36e5 + 20000; }).finally(() => { q.busy = false; });
+    }
+    return q.rows;
+  };
+
   // ---- 全部幣的現價、24h 漲跌：一次請求拿全部，看清單時 15 秒、其他時候 60 秒更新 ----
   let lastTk = 0;
   const tickers = () => {

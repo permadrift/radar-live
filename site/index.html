@@ -105,7 +105,7 @@ header.top .wrap{display:flex;align-items:center;gap:10px;min-height:62px;paddin
 .drr{fill:color-mix(in srgb,var(--hot) 12%,transparent)}
 .drh{fill:var(--bg);stroke:var(--hot);stroke-width:2}
 .drt rect{fill:var(--panel);stroke:var(--c);stroke-width:1}.drt path{stroke:var(--c);stroke-width:1;fill:none}.drt .drtx{fill:color-mix(in srgb,var(--c) 62%,var(--ink))!important;font-weight:600}
-.drt.f rect{fill:var(--c)}.drt.f .drtx{fill:var(--t)!important}.sesb{opacity:.26}.sest{font-size:9.5px!important;font-weight:700}.lvt{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}.hltx{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.drt.f rect{fill:var(--c)}.drt.f .drtx{fill:var(--t)!important}.sesb{opacity:.26}.sest{font-size:9.5px!important;font-weight:700}.lvt{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}.stripl text{font-size:10px!important;fill:var(--mute)!important}.stripg{stroke:var(--ink);stroke-width:2;opacity:.8}.hltx{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
 .ov .dt{color:var(--mute);font-weight:400}
 .lslab{font-size:11px!important}.lslab .lsp{fill:var(--hot)!important}.lslab .lsa{fill:#7fb0e8!important}
 path.lsp{fill:none;stroke:var(--hot);stroke-width:1.5}path.lsa{fill:none;stroke:#7fb0e8;stroke-width:1.3;opacity:.9}
@@ -399,6 +399,7 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
         <h4>圖上顯示</h4><div class="rows" id="seg-show">
           <button type="button" data-show="sess" aria-pressed="true"><span>盤別色帶<small id="ses-note">亞洲／倫敦／紐約／午盤，只標平日，1h 以下時區才有</small></span><i></i></button>
           <button type="button" data-show="lvl" aria-pressed="true"><span>日內高低／PDH・PDL<small>PDH＝前日高、PDL＝前日低；每天從台灣早上 8 點算起</small></span><i></i></button>
+          <button type="button" data-show="wml" aria-pressed="true"><span>週、月高低<small>PWH／PWL＝上週高低，PMH／PML＝上個月高低；不在畫面內時，邊緣用箭頭標最近的一個</small></span><i></i></button>
           <button type="button" data-show="slv" aria-pressed="false"><span>各盤高低<small>最近一次亞洲、倫敦、紐約、午盤的高低點；被突破後線就停在那裡</small></span><i></i></button>
           <button type="button" data-show="ema" aria-pressed="false"><span>均線 20／50／200<small>看趨勢方向：價格在均線上方偏多、下方偏空</small></span><i></i></button>
           <button type="button" data-show="hl" aria-pressed="true"><span>最高／最低價<small>標出畫面上最高和最低的價位</small></span><i></i></button>
@@ -408,7 +409,7 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
         </div>
         <h4>右邊強平條</h4><div class="segs" id="strip-seg" role="group" aria-label="右邊強平條寬度"><button type="button" data-strip="0">關</button><button type="button" data-strip="1">窄</button><button type="button" data-strip="2">寬</button></div>
         <label class="selw">強平量範圍<select id="layer-sel"><option value="0">全部</option><option value="1">近 1h 新增</option><option value="8">近 8h 新增</option><option value="24">近 24h 新增</option></select></label>
-        <p class="layn">紅＝跌到那裡，多單會被強平；藍＝漲到那裡，空單會被強平。越長量越大。止損放在長條外側，不要放裡面。這是估計值，回測單獨拿來當進場訊號沒有優勢。</p>
+        <p class="layn">寬度也可以直接在圖上按住強平條左右拖。紅＝跌到那裡，多單會被強平；藍＝漲到那裡，空單會被強平。越長量越大。止損放在長條外側，不要放裡面。這是估計值，回測單獨拿來當進場訊號沒有優勢。</p>
       </div>
       <div class="pal" id="dr-pal" hidden><div class="palh"><span id="pal-for"></span><button type="button" id="pal-x" aria-label="收起顏色">完成</button></div><div class="palsw" id="pal-sw"></div><div class="palst" id="pal-sty" role="group" aria-label="線的粗細和樣式"><button type="button" data-w="1">細</button><button type="button" data-w="2">中</button><button type="button" data-w="3">粗</button><button type="button" data-w="4">特粗</button><button type="button" data-ds="0">實線</button><button type="button" data-ds="1">虛線</button></div><button type="button" class="paldef" id="pal-def">恢復預設樣式</button><label class="own">自己調色 <input type="color" id="dr-own" value="#cfa95c"></label></div>
       <div class="chartbox"><div id="kc" role="img" aria-label="K 線、成交量、估計強平堆、強平熱圖"></div><div class="ov" id="ov" aria-live="polite"></div><span class="drhint" id="drhint" aria-live="polite"></span><div class="selbar" id="selbar" role="group" aria-label="選取的圖形" hidden><button id="sb-calc" type="button">試算</button><button id="sb-flip" type="button">⇄ 多空對調</button><button id="sb-dup" type="button">複製</button><button id="sb-del" type="button">刪除</button></div><button id="golast" class="golast" hidden aria-label="回到最新K線">最新 »</button></div>
@@ -424,7 +425,7 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
         <p class="hint">已算入來回手續費＋滑價 0.14%。強平價用逐倉、維持保證金 0.5% 估計，實際看交易所。只是試算，不會下單。</p>
       </div>
       <details class="more"><summary>圖例與操作說明</summary><div class="legend"><span><i style="background:var(--red)"></i>多單強平（跌到那裡被迫賣）</span><span><i style="background:var(--blue)"></i>空單強平（漲到那裡被迫買）</span><span><i style="background:var(--hot)"></i>現價</span><span>K 線：綠漲紅跌，虛線＝還沒收盤；下方柱狀＝成交量</span><span>多單／空單部位：按「多單」或「空單」，在圖上點進場價，再拖圓點改止盈（綠）、止損（紅）、進場、寬度；下面會算倉位大小、扣費後盈虧比、強平價，也會標出之後先碰到止盈還是止損</span><span>斐波那契：0.5／0.618／0.705 加粗；射線會往右延伸；磁吸會貼齊 K 線的開高低收</span><span>畫線工具：水平線、趨勢線、矩形、成交量分布（選一段時間，看哪個價位成交最多；藍＝漲 K 的量、白＝跌 K 的量，畫在 K 線後面；實線＝最大量價位 POC，灰標＝七成成交的上下緣）；價格軸上會標出每條線的價位；每個幣分開存在你這台裝置，不會上傳</span><span>多空比副圖：金線＝大戶持倉多空比，藍線＝全體帳戶多空比，虛線＝1（多空一樣多）；5m／15m 用 5 分鐘資料，其他用 1 小時</span><span>圓點（可開關）＝OKX 實際強平單</span><span>底色（可開關）＝過去 5 天強平熱圖（只有 BTC、ETH）</span></div>
-      <p class="hint">按「圖層」可以開關盤別、日內高低、PDH／PDL、均線、強平等，也能套用或存下自己的範本；按「⋯」有更多畫圖工具。</p>
+      <p class="hint">按「圖層」可以開關盤別、日內高低、PDH／PDL、週月高低、均線、強平等，也能套用或存下自己的範本；按「⋯」有更多畫圖工具。</p>
       <p class="hint">按「⛶ 全螢幕」圖會鋪滿整個畫面，按右上角 ✕ 離開；選到多空部位時按「試算」可以改本金和看盈虧。畫圖工具都還在；手機轉橫的會自動變全螢幕，轉回直的會自動還原（手機要先關掉直向鎖定）。手機：在圖上左右滑＝移動 K 線，上下滑＝捲動頁面；按 ⛶ 全螢幕後，圖可以上下左右自由拖（按 ✕ 回來）。電腦：拖曳上下左右自由移動。拖右邊價格軸＝拉高／壓扁；拖下方時間軸或兩指捏合／滾輪＝縮放時間。長按（電腦是滑鼠移過去）出現十字線，看那個價位的強平量和到現價的累積。按「自動」價格軸重新貼合；按 ⟲ 或雙擊圖回到最新、預設大小；圖右下「最新 »」跳回最新 K 線。要捲動整個頁面，請滑圖以外的地方。</p></details>
     </div>
     <div id="c-why"></div>
@@ -432,7 +433,7 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
 
   <section class="tab" id="watch-tab" data-tab="watch">
     <h2>現在值得看的幣</h2>
-    <p class="sub">分數越高、越多時區同時有狀況。金色★是唯一回測通過的訊號（模擬中）。每張卡下面有「怎麼做」。</p>
+    <p class="sub">分數越高、越多時區同時有狀況。金色★在部分年份的回測有賺，但 2022 年虧損，還沒通過完整驗證，只供觀察。每張卡下面有「怎麼做」。</p>
     <div class="tools">
       <input id="q" type="search" placeholder="找幣，例如 SOL" autocomplete="off" inputmode="search" aria-label="找幣">
       <div class="filters" id="filters" role="group" aria-label="篩選">
@@ -488,7 +489,7 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
         <li>清除瀏覽器的網站資料，就會刪掉這台裝置上的收藏和畫線。</li></ul></div>
       <div class="panel"><h3>備份／搬到別的裝置</h3><p class="hint">收藏和畫線只存在這台裝置。換手機、換電腦或網址改了，先在舊的按「匯出」，再到新的按「匯入」。</p><div class="acts"><button id="bk-out" type="button">匯出備份</button><label class="filebtn">匯入備份<input id="bk-in" type="file" accept=".json,application/json"></label></div><p class="hint" id="bk-msg" aria-live="polite"></p></div>
       <div class="panel"><h3>強平地圖</h3><ul><li>用 OI 變化和多空帳戶比，假設新倉 10／25／50／100 倍，估計強平價堆在哪。</li><li>用途：預期插針打到哪、止損不要放在大強平堆裡。</li><li>磁吸、強平潮反轉都<span class="no">沒有</span>回測優勢（增補 111）。</li></ul></div>
-      <div class="panel"><h3>★ 空單回補順勢做多</h3><ul><li>1h：4 小時漲幅在自己 30 天前 20%，OI 4 小時降幅在前 5%。</li><li>回測 <span class="ok">通過</span>：2024-25 +2.7%、2025-26 +1.7%、2022-23 +0.24%（12 小時，扣費）。</li><li>但 2022 年虧、靠少數大行情 → 只做前瞻模擬，不上實盤。</li></ul></div>
+      <div class="panel"><h3>★ 空單回補順勢做多</h3><ul><li>1h：4 小時漲幅在自己 30 天前 20%，OI 4 小時降幅在前 5%。</li><li>部分年份的回測有賺，<span class="no">還沒</span>通過完整驗證，只供觀察：2024-25 +2.7%、2025-26 +1.7%、2022-23 +0.24%（12 小時，扣費）。</li><li>但 2022 年虧、靠少數大行情 → 只做前瞻模擬，不上實盤。</li></ul></div>
       <div class="panel"><h3>其他標籤</h3><ul><li>異常漲跌、爆量、新多／新空進場、多單平倉、買賣力極強：回測<span class="no">都沒有</span>方向優勢（增補 13、51、66、67、113）。</li><li>大波動、強平潮之後，順勢做空偏虧：不要追空。</li></ul></div>
       <div class="panel"><h3>真正下單</h3><ul><li>目前沒有任何進場規則通過完整驗證（2026-12-22 更正：之前寫的七天動能，在 2021～2023 的資料上沒有賺）。</li><li>這個雷達是幫你決定「現在看哪幾個幣」，不是叫你進場。</li></ul></div>
     </div>
