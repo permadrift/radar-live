@@ -39,8 +39,8 @@
     set(k, v) { try { localStorage.setItem('radar.' + k, JSON.stringify(v)); } catch {} } };
   // liquidation strip: 0 off, 1 narrow, 2 wide, or a share of the chart width chosen by dragging
   const okStrip = (v) => ([0, 1, 2].includes(v) || typeof v === 'number' && v >= 0.04 && v <= 0.36 ? v : 1);
-  const S = { coin: store.get('coin', 'BTC'), tf: store.get('tf', '1h'), layer: 0, zt: null,
-    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', false) === true, tags: store.get('tags', false) === true, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, nyl: store.get('nyl', true) !== false, wml: store.get('wml', true) !== false, strip: okStrip(store.get('strip', 1)), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set(store.get('fav', [])) };
+  const S = { coin: /^[A-Z0-9]{1,20}$/.test(store.get('coin', 'BTC')) ? String(store.get('coin', 'BTC')) : 'BTC', tf: store.get('tf', '1h'), layer: 0, zt: null,
+    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', false) === true, tags: store.get('tags', false) === true, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, nyl: store.get('nyl', true) !== false, wml: store.get('wml', true) !== false, strip: okStrip(store.get('strip', 1)), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set([].concat(store.get('fav', [])).filter((s) => typeof s === 'string' && /^[A-Z0-9]{1,20}$/.test(s))) };
   if (store.get('ui', 0) < 17) { S.hl = false; store.set('hl', false); store.set('ui', 17); }
   const D = {};
   const mapCoins = new Set();
@@ -57,7 +57,7 @@
   const tick = () => {
     const d = new Date(), c = $('clock');
     if (c) { c.replaceChildren(el('small', null, (d.getMonth() + 1) + '/' + d.getDate() + '（' + WK[d.getDay()] + '）'), pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds())); }
-    if (DATA_AT) { const age = Math.round((d - DATA_AT) / 6e4);
+    if (DATA_AT && !isNaN(DATA_AT)) { const age = Math.round((d - DATA_AT) / 6e4), late = age >= 180; $('asof').classList.toggle('late', late); $('asof').title = late ? '雲端資料超過 3 小時沒更新：強平地圖、觀察名單可能過時；K 線和現價不受影響。' : '';
       $('asof').textContent = '資料 ' + pad(DATA_AT.getHours()) + ':' + pad(DATA_AT.getMinutes()) + '・' + (age < 1 ? '剛剛' : age < 60 ? age + ' 分鐘前' : age < 1440 ? Math.floor(age / 60) + ' 小時前' : (DATA_AT.getMonth() + 1) + '/' + DATA_AT.getDate()); }
   };
   tick(); setInterval(tick, 1000);
@@ -403,7 +403,7 @@
 
   // ---------- position calculator: size, fees, liquidation; settings stay on this device ----------
   const COST = 0.0014;   // round trip fees + slippage, the same figure the back-tests use
-  const PS = Object.assign({ cap: 30, risk: 2, lev: 5 }, store.get('pos', {}));
+  const PS = { cap: 30, risk: 2, lev: 5 }; { const o = store.get('pos', null) || {}; Object.keys(PS).forEach((k) => { if (num(o[k]) && o[k] > 0 && o[k] < 1e9) PS[k] = o[k]; }); }   // a damaged setting falls back to the default
   const posCalc = (d) => {
     const L = d.type === 'long', e = d.p1, dist = Math.abs(e - d.sl) / e, gain = Math.abs(d.tp - e) / e;
     const want = PS.cap * PS.risk / 100 / (dist + COST), max = PS.cap * PS.lev, notional = Math.min(want, max);

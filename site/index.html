@@ -349,6 +349,7 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .brand span{display:flex;flex-direction:column;gap:3px;line-height:1}.brand small{font:600 9px/1 var(--fh);letter-spacing:.2em;color:#b99a68}
 :root[data-mode="day"] .brand small{color:#80622f}
+#asof.late{color:var(--hot);font-weight:600}
 #newver{position:fixed;z-index:95;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));min-height:44px;padding:0 20px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;box-shadow:var(--lift)}
 .load .morebtn{margin-top:14px;min-height:44px;padding:0 22px}
 /* a coin with nothing going on takes one line */
@@ -511,7 +512,7 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
       <div class="panel"><h3>隱私與安全</h3><ul>
         <li>沒有帳號、沒有登入、沒有追蹤或廣告程式，不收集任何個人資料。</li>
         <li>你的收藏、畫線、白天／夜晚設定只存在你自己這台裝置的瀏覽器裡，不會上傳；別人看不到，換裝置也不會跟過去。</li>
-        <li>網頁只會連三個地方：這個網站本身、OKX 公開行情（不需要金鑰、不能下單）、Google 字型（只下載字型，蘋果裝置不需要）。</li>
+        <li>網頁只會連三個地方：這個網站本身、OKX 公開行情（不需要金鑰、不能下單）、Google 字型（只下載字型，蘋果裝置不需要）。這些網站和一般網站一樣，看得到你的網路位址（IP）和瀏覽器種類，但不知道你是誰，也看不到你的收藏和畫線。OKX 的即時連線可能放一個短期的防機器人 cookie（iPhone 的 Safari 預設會擋掉），本站自己不用 cookie。</li>
         <li>只顯示公開行情，沒有任何交易所金鑰或下單功能，被別人打開也不會影響任何帳戶。</li>
         <li>清除瀏覽器的網站資料，就會刪掉這台裝置上的收藏和畫線。</li></ul></div>
       <div class="panel"><h3>備份／搬到別的裝置</h3><p class="hint">收藏和畫線只存在這台裝置。換手機、換電腦或網址改了，先在舊的按「匯出」，再到新的按「匯入」。</p><div class="acts"><button id="bk-out" type="button">匯出備份</button><label class="filebtn">匯入備份<input id="bk-in" type="file" accept=".json,application/json"></label></div><p class="hint" id="bk-msg" aria-live="polite"></p></div>

@@ -5,7 +5,7 @@
   // 6 小時以上一律用 UTC 0 點（台灣早上 8 點）當開始，和 D OPEN、PDH／PDL、TradingView 的加密貨幣日線一致
   const BAR = { '1m': '1m', '3m': '3m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1H', '2h': '2H', '4h': '4H', '6h': '6Hutc', '12h': '12Hutc', '1d': '1Dutc', '2d': '2Dutc', '3d': '3Dutc', '1w': '1Wutc', '1mo': '1Mutc', '3mo': '3Mutc' };
   const inst = (c) => c + '-USDT-SWAP';
-  const api = (p) => fetch('https://www.okx.com/api/v5/' + p).then((r) => r.json()).then((j) => { if (j.code !== '0') throw new Error(j.msg); return j.data; });
+  const api = (p) => fetch('https://www.okx.com/api/v5/' + p, { credentials: 'omit' }).then((r) => r.json()).then((j) => { if (j.code !== '0') throw new Error(j.msg); return j.data; });
   const toK = (a) => ({ t: +a[0], o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[7], live: a[8] !== '1' });
   const toRow = (coin, tf, a) => ({ sym: coin, tf, t: a[0], o: a[1], h: a[2], l: a[3], c: a[4], usd: a[7], live: a[8] === '1' ? '0' : '1' });
   let key = null, coin = null, tf = null, metaAt = null, lastMsg = 0, price = 0, kBuf = null, timer = null;
