@@ -1,0 +1,6 @@
+out/
+new/
+feed.log
+verify.txt
+__pycache__/
+site/data/

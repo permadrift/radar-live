@@ -1,0 +1,1021 @@
+// 盤面雷達: watchlist, interactive liquidation chart, multi-timeframe grid, liquidation ranking.
+// Data: data/*.csv written hourly by dash_feed/okx_feed.py (OKX public market data).
+{
+  const RED = '#ec4647', BLUE = '#338ced';
+  const TFS = ['5m', '15m', '1h', '4h', '1d'];
+  const LIVE = !!window.RADAR_LIVE;   // 即時網頁版：可直接連 OKX，任何幣都能看圖
+  const TFMS = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '1h': 36e5, '4h': 144e5, '1d': 864e5 };
+  const $ = (id) => document.getElementById(id);
+  const n = (v) => (v === '' || v == null ? NaN : +v);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const money = (v) => { v = +v; if (!isFinite(v)) return '—'; const a = Math.abs(v);
+    return a >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : v.toFixed(0); };
+  const pct = (v, d = 1) => (isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%' : '—');
+  const ud = (v) => (v > 0 ? 'u' : v < 0 ? 'd' : '');
+  const fp = (v) => (isFinite(v) ? d3.format(',.6~g')(v) : '—');
+  const pad = (x) => String(x).padStart(2, '0');
+  const ft = (t, tf) => { const d = new Date(+t); return (d.getMonth() + 1) + '/' + d.getDate() + (tf === '1d' ? '' : ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())); };
+  const WK = '日一二三四五六';
+  const fdt = (t, tf) => { const d = new Date(+t); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WK[d.getDay()] + '）' + (tf === '1d' ? '' : ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())); };
+  const ftick = (t, tf) => { const d = new Date(+t); return tf === '1d' || (d.getHours() === 0 && d.getMinutes() === 0) ? (d.getMonth() + 1) + '/' + d.getDate() : pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const press = (box, attr, val) => box.querySelectorAll('button[data-' + attr + ']').forEach((b) => b.setAttribute('aria-pressed', b.dataset[attr] === String(val) ? 'true' : 'false'));
+
+  // ---------- major coins first (rough market-cap order), then 24h volume ----------
+  const MAJ = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'ADA', 'TRX', 'LINK', 'AVAX', 'SUI', 'TON', 'LTC', 'BCH', 'DOT', 'HYPE', 'NEAR', 'APT', 'UNI', 'AAVE', 'ETC', 'FIL', 'ARB', 'OP', 'PEPE', 'SHIB', 'WLD', 'ONDO', 'ENA', 'TIA'];
+  const mrank = (s) => { const i = MAJ.indexOf(s); return i < 0 ? 999 : i; };
+  const volOf = (s) => { const h = coinOf(s) || (D.hot && D.hot.find((r) => r.symbol === s)); return h ? n(h.vol24_m) || 0 : 0; };
+  const byMajor = (x, y) => (mrank(x) - mrank(y)) || (volOf(y) - volOf(x));
+
+  // ---------- state ----------
+  const store = { get(k, d) { try { const v = localStorage.getItem('radar.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('radar.' + k, JSON.stringify(v)); } catch {} } };
+  const S = { coin: store.get('coin', 'BTC'), tf: store.get('tf', '1h'), layer: 0, zt: null,
+    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set(store.get('fav', [])) };
+  const D = {};
+  const mapCoins = new Set();
+  const coinIx = new Map(); const coinOf = (s) => coinIx.get(s);
+  const canChart = (s) => (LIVE ? mapCoins.has(s) || coinIx.has(s) : D.candles ? D.candles.some((r) => r.sym === s) : mapCoins.has(s));
+
+  // ---------- data ----------
+  // CSV → objects without code generation (d3.csvParse uses new Function, which a strict CSP blocks)
+  const parseCSV = (txt) => { const rows = d3.csvParseRows(txt); const h = rows.shift() || []; return rows.map((r) => { const o = {}; h.forEach((k, i) => { o[k] = r[i] ?? ''; }); return o; }); };
+  const csv = (name) => fetch('data/' + name + '.csv', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(name); return r.text(); }).then(parseCSV);
+  // ---------- top clock: today's date and time, plus how old the cloud data is ----------
+  let DATA_AT = null;
+  const tick = () => {
+    const d = new Date(), c = $('clock');
+    if (c) { c.replaceChildren(el('small', null, (d.getMonth() + 1) + '/' + d.getDate() + '（' + WK[d.getDay()] + '）'), pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds())); }
+    if (DATA_AT) { const age = Math.round((d - DATA_AT) / 6e4);
+      $('asof').textContent = '資料 ' + pad(DATA_AT.getHours()) + ':' + pad(DATA_AT.getMinutes()) + '・' + (age < 1 ? '剛剛' : age < 60 ? age + ' 分鐘前' : age < 1440 ? Math.floor(age / 60) + ' 小時前' : (DATA_AT.getMonth() + 1) + '/' + DATA_AT.getDate()); }
+  };
+  tick(); setInterval(tick, 1000);
+  const loadAll = async () => {
+    const meta = await fetch('data/meta.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
+    if (meta && meta.at) {
+      const t = new Date(meta.at), age = Math.round((Date.now() - t) / 6e4);
+      DATA_AT = t; tick();
+    }
+    const [hot, mtf, liqsheet, liqmap] = await Promise.all(['hot', 'mtf', 'liqsheet', 'liqmap'].map(csv));
+    const coins = await csv('coins').catch(() => []);
+    Object.assign(D, { hot, mtf, liqsheet, liqmap, coins: coins.length ? coins : hot.map((r) => ({ symbol: r.symbol, price: r.price, chg24: r.chg24, vol24_m: r.vol24_m, r7: '' })) });
+    mapCoins.clear(); liqsheet.forEach((r) => mapCoins.add(r.symbol));
+    coinIx.clear(); D.coins.forEach((r) => coinIx.set(r.symbol, r));
+    if (!canChart(S.coin)) S.coin = liqsheet.length ? liqsheet[0].symbol : 'BTC';
+    if ($('load')) $('load').remove();
+    renderChips(); renderPick(); renderCards(); renderMtf(); renderRank(); renderCoinHead();
+    if (LIVE && !D.candles) D.candles = [];
+    route();
+    const [candles, heat, liqreal, lsr] = await Promise.all(['candles', 'heat', 'liqreal', 'lsr'].map((x) => (LIVE && x === 'candles' ? D.candles : csv(x).catch(() => []))));
+    Object.assign(D, { candles, heat, liqreal, lsr });
+    drawChart();
+  };
+
+  // ---------- day / night ----------
+  const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
+  const MOON = '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>';
+  const setMode = (m) => {
+    if (m === 'day') document.documentElement.dataset.mode = 'day'; else delete document.documentElement.dataset.mode;
+    // the button shows the mode you switch TO
+    $('mode-ic').innerHTML = m === 'day' ? MOON : SUN;
+    $('mode-tx').textContent = m === 'day' ? '夜晚' : '白天';
+    store.set('mode', m);
+  };
+  setMode(store.get('mode', 'night'));
+  $('mode').addEventListener('click', () => setMode(document.documentElement.dataset.mode === 'day' ? 'night' : 'day'));
+
+  // ---------- routing ----------
+  const TABS = ['chart', 'watch', 'mtf', 'liq', 'info'];
+  const route = () => {
+    let t = location.hash.slice(1);
+    if (!TABS.includes(t)) t = 'watch';
+    document.querySelectorAll('section.tab').forEach((s) => s.classList.toggle('on', s.dataset.tab === t));
+    document.querySelectorAll('nav.tabs a').forEach((a) => (a.dataset.to === t ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+    if (t === 'chart') requestAnimationFrame(drawChart);
+  };
+  window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+  const go = (t) => { if (location.hash === '#' + t) route(); else location.hash = t; };
+
+  const openCoin = (sym) => {
+    if (canChart(sym)) {
+      S.coin = sym; S.zt = null; store.set('coin', sym);
+      renderChips(); renderCoinHead(); go('chart'); drawChart();
+    } else {
+      S.mf = 'all'; press($('mtf-f'), 'f', 'all'); S.hl = sym; renderMtf(); go('mtf');
+      requestAnimationFrame(() => { const r = document.querySelector('[data-row="' + CSS.escape(sym) + '"]'); if (r) r.scrollIntoView({ block: 'center' }); });
+    }
+  };
+  const toggleFav = (sym) => { S.fav.has(sym) ? S.fav.delete(sym) : S.fav.add(sym); store.set('fav', [...S.fav]); renderChips(); renderCards(); if (S.mf === 'fav') renderMtf(); };
+
+  // ---------- coin chips ----------
+  const renderChips = () => {
+    const box = $('coins'); box.replaceChildren();
+    const pick = el('button', 'chip pick'); pick.type = 'button'; pick.id = 'pick-open'; pick.setAttribute('aria-expanded', $('picker').hidden ? 'false' : 'true');
+    pick.append(el('b', null, '全部幣'), el('span', null, D.coins.length + ' 個 ▾'));
+    pick.addEventListener('click', () => { const pk = $('picker'); pk.hidden = !pk.hidden; pick.setAttribute('aria-expanded', pk.hidden ? 'false' : 'true'); if (!pk.hidden) { renderPick(); if (window.innerWidth > 700) $('pk-q').focus(); } });
+    box.appendChild(pick);
+    const syms = new Set([...mapCoins].sort(byMajor).slice(0, 40)); [...S.fav, S.coin].forEach((s) => { if (canChart(s)) syms.add(s); });
+    const rows = [...syms].map((s) => coinOf(s) || D.liqsheet.find((r) => r.symbol === s)).filter(Boolean).sort((a, b) => (S.fav.has(b.symbol) - S.fav.has(a.symbol)) || byMajor(a.symbol, b.symbol));
+    rows.forEach((r) => {
+      const b = el('button', 'chip'); b.type = 'button';
+      b.setAttribute('aria-pressed', r.symbol === S.coin ? 'true' : 'false');
+      const chg = el('span', ud(n(r.chg24)), pct(100 * n(r.chg24))); chg.dataset.chg = r.symbol;
+      b.append(el('b', null, (S.fav.has(r.symbol) ? '★ ' : '') + r.symbol), chg);
+      b.addEventListener('click', () => openCoin(r.symbol));
+      box.appendChild(b);
+    });
+    const on = box.querySelector('[aria-pressed=true]'); if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.clientWidth) / 2;
+  };
+
+  // ---------- picker: every USDT perpetual on OKX ----------
+  const PK = { sort: 'vol', q: '' };
+  const renderPick = () => {
+    const box = $('pk-list'); if ($('picker').hidden) return; box.replaceChildren();
+    const key = { vol: (r) => -n(r.vol24_m), up: (r) => -n(r.chg24), dn: (r) => n(r.chg24), s7: (r) => -n(r.r7), w7: (r) => n(r.r7) }[PK.sort];
+    const rows = D.coins.filter((r) => (!PK.q || r.symbol.includes(PK.q)) && (!/7$/.test(PK.sort) || (isFinite(n(r.r7)) && r.r7 !== '' && n(r.vol24_m) >= 5))).sort((a, b) => key(a) - key(b));
+    if (!rows.length) { box.appendChild(el('p', 'empty', '找不到這個幣。')); return; }
+    rows.forEach((r) => {
+      const b = el('button', 'pkrow'); b.type = 'button'; if (r.symbol === S.coin) b.setAttribute('aria-current', 'true');
+      const c = el('span', ud(n(r.chg24)), pct(100 * n(r.chg24)));
+      b.append(el('b', null, (S.fav.has(r.symbol) ? '★ ' : '') + r.symbol), el('span', null, fp(n(r.price))), c, el('span', ud(n(r.r7)), r.r7 === '' ? '—' : pct(100 * n(r.r7), 0)), el('span', 'm', money(1e6 * n(r.vol24_m))));
+      b.disabled = !canChart(r.symbol);
+      b.addEventListener('click', () => { $('picker').hidden = true; openCoin(r.symbol); });
+      box.appendChild(b);
+    });
+  };
+  $('pk-q').addEventListener('input', (e) => { PK.q = e.target.value.trim().toUpperCase(); renderPick(); });
+  $('pk-sort').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (!b) return; PK.sort = b.dataset.s; press($('pk-sort'), 's', PK.sort); renderPick(); });
+  $('pk-x').addEventListener('click', () => { $('picker').hidden = true; const o = $('pick-open'); if (o) o.setAttribute('aria-expanded', 'false'); });
+
+  // ---------- chart tab ----------
+  const renderCoinHead = () => {
+    const r = D.liqsheet.find((x) => x.symbol === S.coin), c7 = coinOf(S.coin);
+    const w7 = $('c-r7'); w7.hidden = !c7 || c7.r7 === '' || !isFinite(n(c7.r7)); if (!w7.hidden) { w7.textContent = '7 日 ' + pct(100 * n(c7.r7)); w7.className = 'pill ' + ud(n(c7.r7)); }
+    if (!r) {
+      if (!c7) return;
+      $('c-name').textContent = c7.symbol; $('c-px').textContent = fp(n(c7.price));
+      const g = $('c-chg'); g.textContent = '24h ' + pct(100 * n(c7.chg24)); g.className = 'pill ' + ud(n(c7.chg24));
+      $('c-oi').textContent = '24h 成交 ' + money(1e6 * n(c7.vol24_m)); $('c-kpis').replaceChildren();
+      const hh = D.hot.find((x) => x.symbol === S.coin), pn = el('div', 'panel'); pn.style.marginTop = '16px';
+      if (hh && hh.reasons) pn.append(tagList(hh.reasons), advBox(hh.reasons)); else pn.append(el('p', 'hint', '這個幣沒有異常訊號。'));
+      pn.append(el('p', 'hint', '成交量較小，沒有算強平地圖和多空比，只有即時 K 線。流動性差，滑價會比大幣多。'));
+      $('c-why').replaceChildren(pn); return;
+    }
+    $('c-name').textContent = r.symbol;
+    $('c-px').textContent = fp(n(r.price));
+    const c = $('c-chg'); c.textContent = '24h ' + pct(100 * n(r.chg24)); c.className = 'pill ' + ud(n(r.chg24));
+    const o = $('c-oi'); o.textContent = 'OI ' + money(1e6 * n(r.oi_m)) + '（24h ' + pct(100 * n(r.oi24)) + '）'; o.className = 'pill';
+    const k = $('c-kpis'); k.replaceChildren();
+    const kpi = (lab, val, cls, sub) => { const d = el('div', 'kpi ' + (cls || '')); d.append(el('small', null, lab), el('b', val.length > 9 ? 'sm' : null, val)); if (sub) d.append(el('small', null, sub)); k.appendChild(d); };
+    kpi('下方 5% 多單強平', money(1e6 * n(r.long_dn)), 'red', isFinite(n(r.long_peak)) ? '最大堆在 ' + pct(n(r.long_peak)) : '');
+    kpi('上方 5% 空單強平', money(1e6 * n(r.short_up)), 'blue', isFinite(n(r.short_peak)) ? '最大堆在 ' + pct(n(r.short_peak)) : '');
+    const rh = n(r.real_hours); kpi(isFinite(rh) && rh < 23.5 ? `實際強平（近 ${rh.toFixed(0)} 小時）` : '24h 實際強平', '多 ' + money(1e6 * n(r.real_long24)) + '／空 ' + money(1e6 * n(r.real_short24)), '', n(r.real_long24) > n(r.real_short24) ? '多單被洗較多' : '空單被洗較多');
+    kpi('大戶持倉多空比', isFinite(n(r.top_pos)) ? n(r.top_pos).toFixed(2) : '—', '', '24h ' + pct(100 * n(r.top_pos24)));
+    const w = $('c-why'); w.replaceChildren();
+    const h = D.hot.find((x) => x.symbol === S.coin);
+    const p = el('div', 'panel'); p.style.marginTop = '16px';
+    const h3 = el('h3', null, '現在發生什麼、怎麼做'); h3.style.cssText = 'font:700 19px var(--fh);margin:0 0 12px;letter-spacing:-.01em';
+    p.append(h3);
+    if (h && h.reasons) { p.appendChild(tagList(h.reasons)); const b = advBox(h.reasons); b.style.marginTop = '14px'; p.appendChild(b); }
+    else p.appendChild(el('p', 'hint', '這個幣現在沒有異常訊號。'));
+    w.appendChild(p);
+  };
+  if (!LIVE && S.tf === '1m') S.tf = '1h';
+  document.querySelectorAll('[data-live]').forEach((x) => { x.hidden = !LIVE; });
+  press($('seg-tf'), 'tf', S.tf);
+  $('seg-tf').addEventListener('click', (e) => { const b = e.target.closest('button[data-tf]'); if (!b) return; S.tf = b.dataset.tf; store.set('tf', S.tf); press($('seg-tf'), 'tf', S.tf); drawChart(); });
+  $('layer-sel').addEventListener('change', (e) => { S.layer = +e.target.value; drawChart(); });
+  const showPress = () => { $('seg-show').querySelector('[data-show=heat]').setAttribute('aria-pressed', S.heatOn ? 'true' : 'false'); $('seg-show').querySelector('[data-show=dots]').setAttribute('aria-pressed', S.dots ? 'true' : 'false'); };
+  showPress();
+  $('seg-show').addEventListener('click', (e) => { const b = e.target.closest('button[data-show]'); if (!b) return;
+    if (b.dataset.show === 'heat') { S.heatOn = !S.heatOn; store.set('heat', S.heatOn); } else { S.dots = !S.dots; store.set('dots', S.dots); }
+    showPress(); drawChart(); });
+  // view state (kept while coin+tf stay the same): time window [a,b], price range when not auto-fit
+  const VW = { key: null, a: 0, b: 0, auto: true, lo: 0, hi: 0 };
+  const CH = { redraw: null, def: null, last: 0, span0: 0 };
+  const autoBtn = () => { const b = $('z-auto'); if (b) b.setAttribute('aria-pressed', VW.auto ? 'true' : 'false'); };
+  const shiftT = (f) => { if (!CH.redraw) return; const sp = VW.b - VW.a; VW.a += sp * f; VW.b += sp * f; CH.redraw(); };
+  const scaleT = (k) => { if (!CH.redraw) return; const sp = VW.b - VW.a, anchor = CH.last <= VW.b && CH.last >= VW.a ? VW.b - sp * 0.1 : (VW.a + VW.b) / 2;
+    VW.a = anchor - (anchor - VW.a) * k; VW.b = anchor + (VW.b - anchor) * k; CH.redraw(); };
+  $('z-in').addEventListener('click', () => scaleT(1 / 1.4));
+  $('z-out').addEventListener('click', () => scaleT(1.4));
+  $('z-left').addEventListener('click', () => shiftT(-0.3));
+  $('z-right').addEventListener('click', () => shiftT(0.3));
+  $('z-reset').addEventListener('click', () => { if (!CH.def) return; VW.a = CH.def[0]; VW.b = CH.def[1]; VW.auto = true; autoBtn(); CH.redraw(); });
+  // full screen: the chart takes whatever height is left on the screen after the toolbars and buttons
+  let fullY = 0;
+  const landFull = () => window.matchMedia('(orientation:landscape) and (max-height:560px)').matches;
+  const fitFull = () => { const kc = $('kc'); if (!document.body.classList.contains('chartfull')) { kc.style.height = ''; return; }
+    if (landFull()) { kc.style.height = '100%'; return; }   // sideways: the grid in the style sheet gives the chart its height
+    const pn = document.querySelector('.chartpanel'), px_ = (v) => parseFloat(v) || 0, ps = getComputedStyle(pn);
+    let other = px_(ps.paddingTop) + px_(ps.paddingBottom);
+    for (const c of pn.children) { const cs = getComputedStyle(c); if (cs.display === 'none' || cs.position === 'absolute') continue;
+      other += px_(cs.marginTop) + px_(cs.marginBottom) + (c === kc.parentNode ? 0 : c.offsetHeight); }
+    kc.style.height = Math.max(260, window.innerHeight - other - 4) + 'px'; };
+  let fullAuto = false;   // true when turning the phone sideways opened it, so turning back closes it
+  const isFull = () => document.body.classList.contains('chartfull');
+  const setFull = (on, auto) => {
+    if (on === isFull()) return;
+    if (on) fullY = window.scrollY; fullAuto = !!(on && auto);
+    document.body.classList.toggle('chartfull', on); document.documentElement.classList.toggle('chartfull', on);
+    [['z-full', '✕', '⛶'], ['z-full2', '✕ 離開', '⛶ 全螢幕']].forEach(([id, a, b]) => { const x = $(id); x.setAttribute('aria-pressed', on ? 'true' : 'false'); x.textContent = on ? a : b; x.setAttribute('aria-label', on ? '離開全螢幕' : '全螢幕'); });
+    // hide the browser's own bars too, where the browser allows it (Android, computers; iPhone needs the home-screen app)
+    const de = document.documentElement;
+    if (on && !auto && de.requestFullscreen) { try { const q = de.requestFullscreen({ navigationUI: 'hide' }); if (q && q.catch) q.catch(() => {}); } catch (e) { /* not allowed here */ } }
+    if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    fitFull(); requestAnimationFrame(() => { drawChart(); if (!on) window.scrollTo(0, fullY); });
+  };
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFull()) setFull(false); });
+  const land = window.matchMedia('(orientation:landscape) and (max-height:560px) and (pointer:coarse)');
+  land.addEventListener('change', () => {
+    if (land.matches && !isFull() && !$('chart-tab').hidden && $('chart-tab').offsetParent !== null) setFull(true, true);
+    else if (!land.matches && isFull() && fullAuto) setFull(false);
+  });
+  window.addEventListener('resize', () => { if (isFull()) { fitFull(); requestAnimationFrame(() => { fitFull(); drawChart(); }); } });
+  ['z-full', 'z-full2'].forEach((id) => $(id).addEventListener('click', () => setFull(!isFull())));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('chartfull') && !DR.tool && !DR.sel) setFull(false); });
+  $('z-auto').addEventListener('click', () => { if (!CH.redraw) return; VW.auto = true; autoBtn(); CH.redraw(); });
+  $('golast').addEventListener('click', () => { if (!CH.def) return; const sp = VW.b - VW.a; VW.b = CH.def[1]; VW.a = VW.b - sp; VW.auto = true; autoBtn(); CH.redraw(); });
+
+  // ---------- drawing tools: horizontal line, trend line, rectangle; saved on this device only, per coin ----------
+  const DCOL = ['#cfa95c', '#f2c94c', '#f2994a', '#e8913a', '#e5534b', '#c0392b', '#ff7f6e', '#b5651d',
+    '#4fc28b', '#27ae60', '#a3d65c', '#1abc9c', '#2dd4bf', '#38bdf8', '#4a90e2', '#2f5bea',
+    '#6366f1', '#a78bfa', '#8e44ad', '#5b7083', '#ecebe6', '#c9c6be', '#9b9994', '#55534f'];
+  const isCol = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+  // every tool remembers its own colour; the icon in the toolbar shows it
+  const TCOL = { h: '#cfa95c', trend: '#38bdf8', ray: '#2dd4bf', rect: '#a78bfa', fib: '#f2994a', vp: '#4a90e2', long: '#4fc28b', short: '#e5534b' };
+  { const s = store.get('toolColor', null) || {}; Object.keys(TCOL).forEach((k) => { if (isCol(s[k])) TCOL[k] = s[k].toLowerCase(); }); }
+  const DR = { tool: null, sel: null, list: [], coin: null, pend: null, color: isCol(store.get('drawColor', '')) ? store.get('drawColor', '') : DCOL[0] };
+  const colOf = (d) => (isCol(d.c) ? d.c : DR.color);
+  const curCol = () => { const cs = DR.list.find((d) => d.id === DR.sel); return cs ? colOf(cs) : DR.tool ? TCOL[DR.tool] : DR.color; };
+  const setCol = (c) => {
+    if (!isCol(c)) return; c = c.toLowerCase();
+    const cs = DR.list.find((d) => d.id === DR.sel);
+    if (cs) { cs.c = c; drSave(); }
+    else if (DR.tool) { TCOL[DR.tool] = c; store.set('toolColor', TCOL); }
+    else { DR.color = c; store.set('drawColor', c); Object.keys(TCOL).forEach((k) => { if (k !== 'long' && k !== 'short') TCOL[k] = c; }); store.set('toolColor', TCOL); }
+    drUI(); if (CH.redraw) CH.redraw();
+  };
+  const isPos = (d) => !!d && (d.type === 'long' || d.type === 'short');
+  const TYPES = ['h', 'trend', 'ray', 'rect', 'fib', 'vp', 'long', 'short'];
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  // only known shapes with real numbers are accepted (stored or imported data)
+  const clean = (v) => (Array.isArray(v) ? v : []).filter((d) => d && TYPES.includes(d.type) && num(d.p1) && (d.type === 'h' || (num(d.t1) && num(d.t2) && (isPos(d) ? num(d.tp) && num(d.sl) : num(d.p2)))))
+    .map((d) => { const o = { id: String(d.id || Math.random().toString(36).slice(2)).slice(0, 24), type: d.type, p1: d.p1 }; ['t1', 't2', 'p2', 'tp', 'sl'].forEach((k) => { if (num(d[k])) o[k] = d[k]; }); if (isCol(d.c)) o.c = d.c; return o; }).slice(-200);
+  const UN = { st: [], i: 0 };   // undo / redo history of the current coin
+  const drLoad = (c) => { if (DR.coin === c) return; DR.coin = c; DR.sel = null; DR.pend = null; DR.list = clean(store.get('draw.' + c, [])); UN.st = [JSON.stringify(DR.list)]; UN.i = 0; };
+  const drSave = () => { DR.list = DR.list.slice(-200); store.set('draw.' + DR.coin, DR.list); const j = JSON.stringify(DR.list); if (j === UN.st[UN.i]) return; UN.st = UN.st.slice(0, UN.i + 1).concat(j).slice(-60); UN.i = UN.st.length - 1; };
+  const undo = (k) => { const i = UN.i + k; if (i < 0 || i >= UN.st.length) return; UN.i = i; DR.list = JSON.parse(UN.st[i]); DR.pend = null; if (!DR.list.some((d) => d.id === DR.sel)) DR.sel = null; store.set('draw.' + DR.coin, DR.list); drUI(); if (CH.redraw) CH.redraw(); };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const flipPos = (d) => { const e = d.p1; d.type = d.type === 'long' ? 'short' : 'long'; d.tp = 2 * e - d.tp; d.sl = 2 * e - d.sl; };
+  const drUI = () => {
+    document.querySelectorAll('#drawbar [data-tool]').forEach((b) => b.setAttribute('aria-pressed', DR.tool === b.dataset.tool ? 'true' : 'false'));
+    $('dr-del').disabled = !DR.sel; $('dr-clear').disabled = !DR.list.length;
+    $('dr-undo').disabled = UN.i <= 0; $('dr-redo').disabled = UN.i >= UN.st.length - 1; $('dr-mag').setAttribute('aria-pressed', S.mag ? 'true' : 'false');
+    const cs = DR.list.find((d) => d.id === DR.sel); $('selbar').hidden = !cs; $('sb-flip').hidden = !isPos(cs); renderPos(); $('dr-col').style.setProperty('--sw', curCol());
+    document.querySelectorAll('#dr-pal [data-c]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === curCol() ? 'true' : 'false')); $('dr-own').value = curCol();
+    $('pal-for').textContent = cs ? '改選取的圖形' : DR.tool ? '這個工具的顏色' : '全部畫線工具的顏色';
+    document.querySelectorAll('#drawbar [data-tool]').forEach((b) => b.style.setProperty('--tc', TCOL[b.dataset.tool]));
+    const tip = { h: '點一下要畫線的價位', trend: '按住拖曳，或點起點再點終點', rect: '按住拖曳對角，或點兩個角', ray: '按住拖曳，或點兩個點（會往右延伸）', fib: '從波段起點拖到終點', long: '點一下要進場做多的價位', short: '點一下要進場做空的價位', vp: '按住左右拖曳選時間範圍，或點起點再點終點' };
+    $('dr-ls').setAttribute('aria-pressed', S.lsOn ? 'true' : 'false');
+    $('drhint').textContent = DR.pend ? '再點一下終點' : DR.tool ? tip[DR.tool] : '';
+    $('kc').classList.toggle('drawing', !!DR.tool);
+  };
+  DCOL.forEach((c) => { const b = el('button'); b.type = 'button'; b.dataset.c = c; b.setAttribute('aria-label', '顏色 ' + c); b.style.setProperty('--sw', c); $('pal-sw').append(b); });
+  $('dr-pal').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) { setCol(b.dataset.c); $('dr-pal').hidden = true; } else if (e.target.closest('#pal-x')) $('dr-pal').hidden = true; });
+  $('dr-own').addEventListener('input', (e) => setCol(e.target.value));
+  $('drawbar').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'dr-col') { $('dr-pal').hidden = !$('dr-pal').hidden; return; }
+    if (b.id === 'dr-undo' || b.id === 'dr-redo') { undo(b.id === 'dr-undo' ? -1 : 1); return; }
+    if (b.id === 'dr-mag') { S.mag = !S.mag; store.set('mag', S.mag); drUI(); return; }
+    if (b.id === 'dr-ls') { S.lsOn = !S.lsOn; store.set('ls', S.lsOn); drUI(); drawChart(); return; }
+    if (b.dataset.tool) { DR.tool = DR.tool === b.dataset.tool ? null : b.dataset.tool; DR.pend = null; DR.sel = null; }
+    else if (b.id === 'dr-del' && DR.sel) { DR.list = DR.list.filter((d) => d.id !== DR.sel); DR.sel = null; drSave(); }
+    else if (b.id === 'dr-clear' && DR.list.length && confirm('清除 ' + DR.coin + ' 的全部畫線？')) { DR.list = []; DR.sel = null; drSave(); }
+    drUI(); if (CH.redraw) CH.redraw();
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && DR.sel && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $('dr-del').click(); }
+    if (e.key === 'Escape' && (DR.tool || DR.sel)) { DR.tool = null; DR.sel = null; DR.pend = null; drUI(); if (CH.redraw) CH.redraw(); }
+  });
+
+  document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && $('chart-tab').classList.contains('on')) {
+    const k = e.key.toLowerCase(); if (k === 'z') { e.preventDefault(); undo(e.shiftKey ? 1 : -1); } else if (k === 'y') { e.preventDefault(); undo(1); } } });
+  $('selbar').addEventListener('click', (e) => {
+    const b = e.target.closest('button'), d = DR.list.find((x) => x.id === DR.sel); if (!b || !d) return;
+    if (b.id === 'sb-del') { $('dr-del').click(); return; }
+    if (b.id === 'sb-flip') flipPos(d);
+    if (b.id === 'sb-dup') { const c = { ...d, id: newId() }; const off = (VW.hi - VW.lo) * 0.06; ['p1', 'p2', 'tp', 'sl'].forEach((k) => { if (num(c[k])) c[k] -= off; }); DR.list.push(c); DR.sel = c.id; }
+    drSave(); drUI(); if (CH.redraw) CH.redraw();
+  });
+
+  // ---------- position calculator: size, fees, liquidation; settings stay on this device ----------
+  const COST = 0.0014;   // round trip fees + slippage, the same figure the back-tests use
+  const PS = Object.assign({ cap: 30, risk: 2, lev: 5 }, store.get('pos', {}));
+  const posCalc = (d) => {
+    const L = d.type === 'long', e = d.p1, dist = Math.abs(e - d.sl) / e, gain = Math.abs(d.tp - e) / e;
+    const want = PS.cap * PS.risk / 100 / (dist + COST), max = PS.cap * PS.lev, notional = Math.min(want, max);
+    const loss = notional * (dist + COST), win = notional * (gain - COST), rr = win / loss, liq = L ? e * (1 - 1 / PS.lev + 0.005) : e * (1 + 1 / PS.lev - 0.005);
+    return { L, e, dist, gain, notional, capped: want > max * 1.0001, loss, win, rr, raw: gain / dist, be: win > 0 ? 1 / (1 + rr) : 1, liq, liqBad: L ? liq >= d.sl : liq <= d.sl, maxLev: Math.max(1, Math.floor(1 / (dist + 0.01))), qty: notional / e, margin: notional / PS.lev };
+  };
+  const u2 = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) + ' U';
+  const setIn = (id, v) => { const i = $(id); if (document.activeElement !== i) i.value = v; };
+  const renderPos = () => {
+    const box = $('pospanel'), d = DR.list.find((x) => x.id === DR.sel);
+    box.hidden = !isPos(d); if (box.hidden) return;
+    const c = posCalc(d);
+    $('ps-t').textContent = (c.L ? '做多 ' : '做空 ') + DR.coin; $('ps-t').className = c.L ? 'u' : 'd';
+    $('ps-st').textContent = CH.posState ? CH.posState(d).txt : '';
+    setIn('ps-e', +d.p1.toPrecision(6)); setIn('ps-tp', +d.tp.toPrecision(6)); setIn('ps-sl', +d.sl.toPrecision(6));
+    setIn('ps-cap', PS.cap); setIn('ps-risk', PS.risk); setIn('ps-lev', PS.lev);
+    const out = $('ps-out'); out.replaceChildren();
+    const kv = (a, b, cls) => { const q = el('div', cls || null); q.append(el('small', null, a), el('b', null, b)); out.appendChild(q); };
+    kv('打到止損', '−' + u2(c.loss), 'd'); kv('打到止盈', (c.win >= 0 ? '+' : '−') + u2(Math.abs(c.win)), c.win >= 0 ? 'u' : 'd');
+    kv('盈虧比（扣費後）', c.rr.toFixed(2)); kv('打平要的勝率', Math.min(100, 100 * c.be).toFixed(0) + '%');
+    kv('倉位大小', u2(c.notional)); kv('數量', d3.format(',.4~g')(c.qty) + ' ' + DR.coin);
+    kv('保證金', u2(c.margin)); kv('估計強平價', fp(+c.liq.toPrecision(5)));
+    const w = $('ps-warn'); w.replaceChildren(); const warn = (t) => w.appendChild(el('li', null, t));
+    if (c.liqBad) warn('止損在強平價外面，會先被強平。這個止損距離，槓桿最多用 ' + c.maxLev + ' 倍。');
+    if (c.capped) warn('本金 × 槓桿不夠開到你要的風險，倉位已縮到 ' + u2(c.notional) + '，實際最多虧 ' + u2(c.loss) + '。');
+    if (COST / c.dist > 0.25) warn('止損只有 ' + (100 * c.dist).toFixed(2) + '%，來回手續費約佔風險的 ' + Math.round(100 * COST / (c.dist + COST)) + '%，太近了。');
+    if (c.notional < 5) warn('倉位不到 5 U，很多交易所下不了這麼小的單。');
+    if (c.rr < 1) warn('扣費後賺的比虧的少，勝率要超過 ' + Math.min(100, 100 * c.be).toFixed(0) + '% 才不會虧。');
+    // stop sitting inside a big estimated liquidation pile
+    const mp = (D.liqmap || []).filter((r) => r.sym === DR.coin).map((r) => ({ p: n(r.price), v: n(c.L ? r.long : r.short) || 0 }));
+    if (mp.length) { const mx = Math.max(...mp.map((r) => r.v)), at = mp.filter((r) => Math.abs(r.p / d.sl - 1) < 0.002 && r.v >= mx * 0.5); if (at.length) warn('止損剛好放在大的' + (c.L ? '多' : '空') + '單強平堆（約 ' + money(d3.max(at, (r) => r.v)) + '）上，插針容易掃到，可以往外移一點。'); }
+  };
+  ['ps-cap', 'ps-risk', 'ps-lev'].forEach((id) => $(id).addEventListener('input', (e) => { const v = +e.target.value, k = id.slice(3), lim = { cap: [1, 1e7], risk: [0.1, 100], lev: [1, 125] }[k]; if (!(v >= lim[0] && v <= lim[1])) return; PS[k] = v; store.set('pos', PS); renderPos(); if (CH.redraw) CH.redraw(); }));
+  ['ps-e', 'ps-tp', 'ps-sl'].forEach((id) => $(id).addEventListener('change', (e) => {
+    const d = DR.list.find((x) => x.id === DR.sel), v = +e.target.value; if (!isPos(d) || !(v > 0)) { e.target.blur(); renderPos(); return; }
+    const o = { ...d }; if (id === 'ps-e') o.p1 = v; else o[id.slice(3)] = v;
+    const okk = d.type === 'long' ? o.tp > o.p1 && o.p1 > o.sl : o.tp < o.p1 && o.p1 < o.sl;
+    if (okk) { Object.assign(d, o); drSave(); $('ps-bad').hidden = true; } else $('ps-bad').hidden = false;
+    e.target.blur(); renderPos(); if (CH.redraw) CH.redraw(); }));
+
+  // ---------- backup: move favourites, drawings and settings to another device or address ----------
+  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|ls|heat|dots|mag)$/;
+  $('bk-out').addEventListener('click', () => {
+    const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (KEEP.test(k)) o[k] = localStorage.getItem(k); }
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'radar', v: 1, data: o })], { type: 'application/json' })); a.download = '盤面雷達備份.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $('bk-msg').textContent = '已下載備份檔。';
+  });
+  $('bk-in').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      if (f.size > 5e6) throw 0; const j = JSON.parse(await f.text()); if (j.app !== 'radar' || !j.data) throw 0; let c = 0;
+      for (const [k, v] of Object.entries(j.data)) { if (!KEEP.test(k) || typeof v !== 'string') continue; let x = JSON.parse(v);
+        if (k.startsWith('radar.draw.')) x = clean(x); if (k === 'radar.fav') x = (Array.isArray(x) ? x : []).filter((s) => /^[A-Z0-9]{1,20}$/.test(s));
+        if (k === 'radar.pos') x = { cap: num(x.cap) ? x.cap : 30, risk: num(x.risk) ? x.risk : 2, lev: num(x.lev) ? x.lev : 5 };
+        localStorage.setItem(k, JSON.stringify(x)); c++; }
+      $('bk-msg').textContent = '已匯入 ' + c + ' 項，重新整理中…'; setTimeout(() => location.reload(), 700);
+    } catch (_) { $('bk-msg').textContent = '這不是盤面雷達的備份檔，沒有匯入。'; }
+  });
+
+  let lastW = 0;
+  // Chart, trading-terminal style: time-only zoom with auto-fit price axis, OHLC legend top-left,
+  // volume pane at the bottom, crosshair with price and time labels, liquidation map to the right.
+  const drawChart = () => {
+    const box = $('kc'), ov = $('ov');
+    if (!$('chart-tab').classList.contains('on')) return;
+    const coin = S.coin, tf = S.tf, lay = S.layer;
+    CH.redraw = CH.live = CH.prepend = CH.posState = null;
+    if (!D.candles) { box.replaceChildren(el('p', 'empty', 'K 線載入中…')); return; }
+    if (window.RADAR_onDraw) window.RADAR_onDraw(coin, tf);
+    box.replaceChildren();
+    const info = D.liqsheet.find((r) => r.symbol === coin) || coinOf(coin);
+    const bins = D.liqmap.filter((r) => r.sym === coin).map((r) => ({ p: n(r.price), l: n(lay ? r['long_new' + lay] : r.long) || 0, s: n(lay ? r['short_new' + lay] : r.short) || 0, L: n(r.long) || 0, S: n(r.short) || 0 })).sort((a, b) => a.p - b.p);
+    const cd = D.candles.filter((r) => r.sym === coin && r.tf === tf).map((r) => ({ t: n(r.t), o: n(r.o), h: n(r.h), l: n(r.l), c: n(r.c), v: n(r.usd), live: r.live === '1' })).sort((a, b) => a.t - b.t);
+    if (!info || !cd.length) { box.appendChild(el('p', 'empty', LIVE && !CH.fail ? 'K 線載入中…' : '這個幣在這個時區抓不到 K 線資料。')); ov.textContent = ''; return; }
+    const heat = S.heatOn ? D.heat.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), l: n(r.long), s: n(r.short) })) : [];
+    const real = S.dots ? D.liqreal.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), side: r.side, u: n(r.usd) })) : [];
+    let px = LIVE ? cd[cd.length - 1].c : n(info.price); const bar = TFMS[tf];
+    const W = box.clientWidth || 360, H = box.clientHeight || 420; lastW = W;
+    const phone = W < 520;
+    const mw = bins.length ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : 0, ax = phone ? 54 : 64, cw = W - mw - ax, mt = 40, mb = 22;
+    const lsPer = tf === '1m' || tf === '5m' || tf === '15m' ? '5m' : '1H';
+    const lsr = S.lsOn && D.lsr ? D.lsr.filter((r) => r.sym === coin && r.period === lsPer).map((r) => ({ t: n(r.t), a: n(r.acct), p: n(r.top_pos) })).sort((a, b) => a.t - b.t) : [];
+    const lsH = lsr.length ? Math.round((H - mt - mb) * 0.17) : 0;
+    const volH = Math.round((H - mt - mb) * (lsH ? 0.11 : 0.15)), pBot = H - mb - volH - lsH - 6;
+    const lsTop = pBot + 22, lsBot = pBot + lsH - 2;
+    const yl = d3.scaleLinear().range([lsBot, lsTop]);
+    const nv = phone ? (tf === '1d' ? 36 : 44) : (tf === '1d' ? 60 : 90);
+    const first = cd[Math.max(0, cd.length - nv)];
+    let lastT = cd[cd.length - 1].t; const def = [first.t - bar, lastT + bar * 4];
+    const key = coin + '|' + tf;
+    if (VW.key !== key) { VW.key = key; VW.a = def[0]; VW.b = def[1]; VW.auto = true; }
+    CH.def = def; CH.last = lastT;
+    const minSpan = bar * 12;
+    const clampV = () => {
+      const maxSpan = Math.min(bar * 1200, Math.max(def[1] - def[0], (lastT - cd[0].t) * 1.3));
+      let sp = Math.min(maxSpan, Math.max(minSpan, VW.b - VW.a));
+      const mid = (VW.a + VW.b) / 2; VW.a = mid - sp / 2; VW.b = mid + sp / 2;
+      const lo = cd[0].t - sp * 0.6, hi = lastT + bar + sp * 0.7;
+      if (VW.a < lo) { VW.a = lo; VW.b = lo + sp; }
+      if (VW.b > hi) { VW.b = hi; VW.a = hi - sp; }
+    };
+    autoBtn();
+    $('golast').style.right = (mw + ax + 10) + 'px'; $('golast').style.bottom = (mb + volH + 14) + 'px';
+    const zy = d3.scaleLinear().range([pBot, mt]);
+    const yv = d3.scaleLinear().range([H - mb, H - mb - volH]);
+    const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`);
+    const uid = 'c' + Math.random().toString(36).slice(2, 7);
+    const defs = svg.append('defs');
+    defs.append('clipPath').attr('id', uid + 'p').append('rect').attr('width', cw).attr('height', pBot);
+    defs.append('clipPath').attr('id', uid + 'v').append('rect').attr('y', pBot).attr('width', cw).attr('height', H - mb - pBot);
+    defs.append('clipPath').attr('id', uid + 'm').append('rect').attr('x', cw + ax).attr('width', mw).attr('height', pBot);
+    svg.append('rect').attr('width', W).attr('height', H).style('fill', 'transparent');
+    const gGrid = svg.append('g');
+    const gHeat = svg.append('g').attr('clip-path', `url(#${uid}p)`);
+    const gVol = svg.append('g').attr('clip-path', `url(#${uid}v)`);
+    const gLs = svg.append('g');
+    const gVp = svg.append('g').attr('clip-path', `url(#${uid}p)`);   // volume profile bars sit behind the candles
+    const gC = svg.append('g').attr('clip-path', `url(#${uid}p)`);
+    const gReal = svg.append('g').attr('clip-path', `url(#${uid}p)`);
+    const gDraw = svg.append('g').attr('clip-path', `url(#${uid}p)`);
+    const gMap = svg.append('g').attr('clip-path', `url(#${uid}m)`);
+    const gAxY = svg.append('g').attr('class', 'axy');
+    const gAxX = svg.append('g').attr('transform', `translate(0,${H - mb})`);
+    svg.append('line').attr('x1', 0).attr('x2', cw).attr('y1', pBot + 3).attr('y2', pBot + 3).attr('class', 'sep');
+    if (lsH) svg.append('line').attr('x1', 0).attr('x2', cw).attr('y1', lsBot + 4).attr('y2', lsBot + 4).attr('class', 'sep');
+    const lsLab = lsH ? svg.append('text').attr('x', 6).attr('y', pBot + 16).attr('class', 'lslab') : null;
+    svg.append('line').attr('x1', cw).attr('x2', cw).attr('y1', 0).attr('y2', H - mb).attr('class', 'sep');
+    const gNow = svg.append('g');
+    const gDrAx = svg.append('g');
+    const gX = svg.append('g').style('pointer-events', 'none').style('display', 'none');
+    const hl = gX.append('line').attr('x1', 0).attr('x2', cw).attr('class', 'cross');
+    const vl = gX.append('line').attr('y1', mt).attr('y2', H - mb).attr('class', 'cross');
+    const pl = gX.append('g');
+    pl.append('rect').attr('x', cw + 1).attr('width', ax - 2).attr('height', 18).attr('rx', 3).attr('class', 'crbg');
+    const plt = pl.append('text').attr('x', cw + ax / 2).attr('y', 13).attr('text-anchor', 'middle').attr('class', 'crtx');
+    const tlg = gX.append('g');
+    tlg.append('rect').attr('x', -56).attr('y', H - mb + 2).attr('width', 112).attr('height', 18).attr('rx', 3).attr('class', 'crbg');
+    const tlt = tlg.append('text').attr('y', H - mb + 15).attr('text-anchor', 'middle').attr('class', 'crtx');
+    const hmax = d3.max(heat, (d) => Math.max(d.l, d.s)) || 1;
+    const heatK = heat.filter((d) => Math.max(d.l, d.s) >= hmax * 0.15);
+    const rmax = d3.max(real, (d) => d.u) || 1;
+    let zx = d3.scaleTime().range([0, cw]), vis = cd;
+    const fit = () => {
+      clampV(); zx.domain([VW.a, VW.b]);
+      const [a, b] = zx.domain();
+      vis = cd.filter((d) => d.t + bar >= +a && d.t <= +b);
+      if (!vis.length) vis = cd.slice(-5);
+      let lo = d3.min(vis, (d) => d.l), hi = d3.max(vis, (d) => d.h);
+      if (cd[cd.length - 1].t <= +b) { lo = Math.min(lo, px); hi = Math.max(hi, px); }
+      const pad = (hi - lo) * 0.08 || hi * 0.01;
+      if (VW.auto) { VW.lo = lo - pad; VW.hi = hi + pad; }
+      zy.domain([VW.lo, VW.hi]);
+      $('golast').hidden = lastT <= +b;
+      yv.domain([0, d3.max(vis, (d) => d.v) || 1]);
+    };
+    const draw = () => {
+      fit();
+      if (window.RADAR_more && VW.a < cd[0].t + (VW.b - VW.a) * 0.2) window.RADAR_more(coin, tf, cd[0].t);
+      const [ya, yb] = zy.domain();
+      gHeat.selectAll('rect').data(heatK).join('rect')
+        .attr('x', (d) => zx(d.t)).attr('width', (d) => Math.max(1, zx(d.t + 36e5) - zx(d.t)))
+        .attr('y', (d) => zy(d.p * 1.0025)).attr('height', (d) => Math.max(1, zy(d.p / 1.0025) - zy(d.p * 1.0025)))
+        .style('fill', (d) => (d.l >= d.s ? RED : BLUE)).style('opacity', (d) => 0.02 + 0.2 * (Math.max(d.l, d.s) / hmax));
+      const cwid = Math.max(1.5, (zx(cd[0].t + bar) - zx(cd[0].t)) * 0.72);
+      gVol.selectAll('rect').data(vis).join('rect')
+        .attr('x', (d) => zx(d.t + bar / 2) - cwid / 2).attr('width', cwid)
+        .attr('y', (d) => yv(d.v)).attr('height', (d) => Math.max(0, H - mb - yv(d.v)))
+        .attr('class', (d) => 'vol ' + (d.c >= d.o ? 'u' : 'd'));
+      const cs = gC.selectAll('g').data(vis).join((en) => { const g = en.append('g'); g.append('line'); g.append('rect'); return g; });
+      cs.select('line').attr('x1', (d) => zx(d.t + bar / 2)).attr('x2', (d) => zx(d.t + bar / 2)).attr('y1', (d) => zy(d.h)).attr('y2', (d) => zy(d.l))
+        .attr('class', (d) => 'wick ' + (d.c >= d.o ? 'u' : 'd') + (d.live ? ' live' : ''));
+      cs.select('rect').attr('x', (d) => zx(d.t + bar / 2) - cwid / 2).attr('width', cwid)
+        .attr('y', (d) => zy(Math.max(d.o, d.c))).attr('height', (d) => Math.max(1, Math.abs(zy(d.o) - zy(d.c))))
+        .attr('class', (d) => (d.c >= d.o ? 'cu' : 'cd') + (d.live ? ' live' : ''));
+      gReal.selectAll('circle').data(real).join('circle').attr('cx', (d) => zx(d.t + 45e4)).attr('cy', (d) => zy(d.p))
+        .attr('r', (d) => 1.5 + 4 * Math.sqrt(d.u / rmax)).style('fill', (d) => (d.side === 'long' ? RED : BLUE)).style('opacity', 0.75).attr('class', 'dot');
+      const inR = bins.filter((b) => b.p >= ya && b.p <= yb);
+      const mmax = d3.max(inR, (b) => Math.max(b.l, b.s)) || 1;
+      const xm = d3.scaleLinear().domain([0, mmax]).range([0, mw - 6]);
+      gMap.selectAll('rect').data(inR).join('rect').attr('x', cw + ax + 2).attr('width', (b) => xm(Math.max(b.l, b.s)))
+        .attr('y', (b) => zy(b.p * 1.00125)).attr('height', (b) => Math.max(1, zy(b.p / 1.00125) - zy(b.p * 1.00125) - 0.5))
+        .attr('rx', 1).style('fill', (b) => (b.l > 0 ? RED : BLUE)).style('opacity', 0.85);
+      const yt = zy.ticks(Math.max(5, Math.floor((pBot - mt) / 42)));
+      gGrid.selectAll('line').data(yt).join('line').attr('x1', 0).attr('x2', cw).attr('y1', (d) => zy(d)).attr('y2', (d) => zy(d)).attr('class', 'grid');
+      gAxY.attr('transform', `translate(${cw},0)`).call(d3.axisRight(zy).tickValues(yt).tickFormat(fp).tickSize(0));
+      gAxY.selectAll('.tick text').attr('x', 6);
+      // time axis: more ticks; the first tick and every new day show the date
+      let prevDay = null;
+      gAxX.call(d3.axisBottom(zx).ticks(Math.max(3, Math.floor(cw / (phone ? 62 : 74)))).tickFormat((d) => {
+        const dd = new Date(+d), day = dd.toDateString(), lab = ftick(+d, tf);
+        const out = prevDay === null && !lab.includes('/') && tf !== '1d' ? (dd.getMonth() + 1) + '/' + dd.getDate() + ' ' + lab : lab;
+        prevDay = day; return out; }).tickSize(4));
+      gAxX.selectAll('.tick text').attr('y', 7);
+      drawLs();
+      drawShapes();
+      gNow.selectAll('*').remove();
+      if (px >= ya && px <= yb) {
+        gNow.append('line').attr('x1', 0).attr('x2', W).attr('y1', zy(px)).attr('y2', zy(px)).attr('class', 'now');
+        gNow.append('rect').attr('x', cw + 1).attr('y', zy(px) - 9).attr('width', ax - 2).attr('height', 18).attr('rx', 3).attr('class', 'nowbg');
+        gNow.append('text').attr('x', cw + ax / 2).attr('y', zy(px) + 4).attr('text-anchor', 'middle').attr('class', 'nowtx').text(fp(px));
+      }
+    };
+    drLoad(coin); drUI();
+    // ---- long/short ratio pane (top traders' positions vs all accounts) ----
+    const lsAt = (t) => { let r = null; for (const d of lsr) { if (d.t <= t) r = d; else break; } return r; };
+    const lsText = (r) => { if (!lsLab) return; lsLab.selectAll('*').remove(); if (!r) return;
+      lsLab.append('tspan').text('多空比 '); lsLab.append('tspan').attr('class', 'lsp').text('大戶持倉 ' + (isFinite(r.p) ? r.p.toFixed(2) : '—'));
+      lsLab.append('tspan').text('　'); lsLab.append('tspan').attr('class', 'lsa').text('全體帳戶 ' + (isFinite(r.a) ? r.a.toFixed(2) : '—')); };
+    const drawLs = () => {
+      gLs.selectAll('*').remove(); if (!lsH) return;
+      const [a, b] = zx.domain(); const vis = lsr.filter((d) => d.t >= +a - 36e5 && d.t <= +b);
+      const vals = vis.flatMap((d) => [d.a, d.p]).filter(isFinite);
+      if (!vals.length) { lsText(null); return; }
+      let lo = d3.min(vals), hi = d3.max(vals); const pd = (hi - lo) * 0.12 || 0.05; yl.domain([lo - pd, hi + pd]);
+      const g = gLs.append('g').attr('clip-path', `url(#${uid}v)`);
+      if (yl.domain()[0] < 1 && yl.domain()[1] > 1) g.append('line').attr('x1', 0).attr('x2', cw).attr('y1', yl(1)).attr('y2', yl(1)).attr('class', 'lsone');
+      const ln = (k) => d3.line().defined((d) => isFinite(d[k])).x((d) => zx(d.t)).y((d) => yl(d[k]));
+      g.append('path').attr('d', ln('a')(lsr)).attr('class', 'lsa');
+      g.append('path').attr('d', ln('p')(lsr)).attr('class', 'lsp');
+      const tk = yl.ticks(2);
+      gLs.selectAll('text.lst').data(tk).join('text').attr('class', 'lst').attr('x', cw + 6).attr('y', (d) => yl(d) + 4).text((d) => d.toFixed(2));
+      lsText(vis[vis.length - 1]);
+    };
+    const tX = (t) => zx(t), pY = (p) => zy(p);
+    // fixed-range volume profile: spread each candle's volume over its high-low range, split by candle colour
+    const VPC = new WeakMap();
+    const vpCalc = (d) => {
+      const a = Math.min(d.t1, d.t2), b = Math.max(d.t1, d.t2);
+      const ks = cd.filter((k) => k.t + bar > a && k.t <= b);
+      if (!ks.length) return null;
+      const lo = d3.min(ks, (k) => k.l), hi = d3.max(ks, (k) => k.h), N = 28, step = (hi - lo) / N || 1;
+      const up = new Array(N).fill(0), dn = new Array(N).fill(0);
+      for (const k of ks) {
+        const r = Math.max(k.h - k.l, step * 0.01), arr = k.c >= k.o ? up : dn;
+        const i0 = Math.max(0, Math.floor((k.l - lo) / step)), i1 = Math.min(N - 1, Math.floor((k.h - lo) / step));
+        for (let i = i0; i <= i1; i++) { const bl = lo + i * step, ov = Math.min(k.h, bl + step) - Math.max(k.l, bl); arr[i] += k.v * Math.max(ov, 0) / r || (i0 === i1 ? k.v : 0); }
+      }
+      const tot = up.map((u, i) => u + dn[i]), sum = d3.sum(tot); const poc = tot.indexOf(d3.max(tot));
+      let va = tot[poc], i = poc, j = poc;   // 70% value area grown around the point of control
+      while (va < sum * 0.7 && (i > 0 || j < N - 1)) { const l = i > 0 ? tot[i - 1] : -1, h = j < N - 1 ? tot[j + 1] : -1; if (h >= l) va += tot[++j]; else va += tot[--i]; }
+      const r = { lo, hi, step, up, dn, tot, poc, vaL: i, vaH: j, sum, n: ks.length };
+      VPC.set(d, r); return r;
+    };
+    const axLab = (p, cls, col, y0) => {
+      const y = y0 == null ? pY(p) : y0; if (!(y >= mt && y <= pBot)) return;
+      const r = gDrAx.append('rect').attr('x', cw + 1).attr('y', y - 9).attr('width', ax - 2).attr('height', 18).attr('rx', 3).attr('class', 'drbg ' + (cls || ''));
+      if (col && !/dim|va/.test(cls || '')) r.style('fill', col); else if (col && /dim/.test(cls)) r.style('fill', `color-mix(in srgb, ${col} 55%, var(--panel))`);
+      gDrAx.append('text').attr('x', cw + ax / 2).attr('y', y + 4).attr('text-anchor', 'middle').attr('class', 'drtx').text(fp(+(+p).toPrecision(6)));
+    };
+    // every draggable dot of a shape: id, x, y
+    const handles = (d) => {
+      if (d.type === 'h') return [];
+      if (isPos(d)) { const xa = tX(d.t1), xb = tX(d.t2), xm = (xa + xb) / 2; return [{ k: 'tp', x: xm, y: pY(d.tp) }, { k: 'sl', x: xm, y: pY(d.sl) }, { k: 'e', x: xa, y: pY(d.p1) }, { k: 'w', x: xb, y: pY(d.p1) }]; }
+      const hs = d.type === 'vp' ? [['t1', 'p1'], ['t2', 'p1']] : d.type === 'rect' ? [['t1', 'p1'], ['t2', 'p2'], ['t1', 'p2'], ['t2', 'p1']] : [['t1', 'p1'], ['t2', 'p2']];
+      return hs.map((k) => ({ k, x: tX(d[k[0]]), y: pY(d[k[1]]) }));
+    };
+    const dots = (d) => handles(d).forEach((h) => gDraw.append('circle').attr('cx', h.x).attr('cy', h.y).attr('r', 6).attr('class', 'drh' + (typeof h.k === 'string' ? ' h' + h.k : '')));
+    // ---- long / short position: green = profit zone, red = loss zone ----
+    // what happened after the entry price was touched; the entry candle itself is not judged, both hit in one candle = stop
+    CH.posState = (d) => {
+      const L = d.type === 'long', t0 = d.t1 - bar; if (cd[0].t > d.t1) return { txt: '這個時區的 K 線還沒載入到進場時間' };
+      let ent = null;
+      for (const k of cd) {
+        if (k.t <= t0) continue;
+        if (!ent) { if (k.l <= d.p1 && k.h >= d.p1) ent = k; continue; }
+        const sl = L ? k.l <= d.sl : k.h >= d.sl, tp = L ? k.h >= d.tp : k.l <= d.tp;
+        if (sl || tp) return { ent, end: k, win: !sl, txt: (sl ? '已先碰到止損' : '已先碰到止盈') + '（' + ft(k.t, tf) + '）' };
+      }
+      if (!ent) return { txt: '還沒到進場價' };
+      return { ent, open: true, txt: '進場後目前 ' + pct(100 * (L ? px / d.p1 - 1 : 1 - px / d.p1), 2) };
+    };
+    const drawPos = (d, sel) => {
+      const c = posCalc(d), xa = Math.min(tX(d.t1), tX(d.t2)), xb = Math.max(tX(d.t1), tX(d.t2)), w = Math.max(2, xb - xa), ye = pY(d.p1), yt = pY(d.tp), ys = pY(d.sl), st = CH.posState(d);
+      const zone = (y1, y2, cl) => gDraw.append('rect').attr('x', xa).attr('width', w).attr('y', Math.min(y1, y2)).attr('height', Math.max(1, Math.abs(y1 - y2))).attr('class', 'pz ' + cl + (sel ? ' sel' : ''));
+      zone(ye, yt, 'tp'); zone(ye, ys, 'sl');
+      if (st.ent) { const x1 = Math.max(xa, tX(st.ent.t)), x2 = Math.min(xb, st.end ? tX(st.end.t + bar) : tX(lastT + bar)), yy = st.end ? (st.win ? yt : ys) : pY(px);
+        if (x2 > x1) { const up_ = c.L ? yy < ye : yy > ye; gDraw.append('rect').attr('x', x1).attr('width', x2 - x1).attr('y', Math.max(mt, Math.min(ye, yy))).attr('height', Math.max(0, Math.abs(ye - yy))).attr('class', 'pz run ' + (up_ ? 'tp' : 'sl')); } }
+      gDraw.append('line').attr('x1', xa).attr('x2', xa + w).attr('y1', ye).attr('y2', ye).attr('class', 'pe');
+      // quiet one-line labels: small text on a faint chip, kept inside the box edges and the chart
+      const tx = (y, below, t, cl) => { const wide = [...t].reduce((q, ch) => q + (ch.charCodeAt(0) > 255 ? 10.5 : 5.9), 0) + 12, x0 = Math.max(2, Math.min(cw - wide - 2, xa)), y0 = below ? y + 3 : y - 19;
+        const g = gDraw.append('g').attr('class', 'ptg ' + (cl || '')).attr('transform', `translate(${x0},${y0})`);
+        g.append('rect').attr('width', wide).attr('height', 16).attr('rx', 5); g.append('text').attr('x', 6).attr('y', 11.8).attr('class', 'ptx').text(t); };
+      if (sel) {
+        tx(yt, !c.L, pct(100 * (d.tp / d.p1 - 1), 2) + '　+' + u2(Math.max(0, c.win)), 'u');
+        tx(ys, c.L, pct(100 * (d.sl / d.p1 - 1), 2) + '　−' + u2(c.loss), 'd');
+        tx(ye, !c.L, (c.L ? '多' : '空') + ' ' + c.raw.toFixed(2) + ' R');
+        dots(d);
+      } else tx(ye, !c.L, (c.L ? '多 ' : '空 ') + c.raw.toFixed(1) + ' R');
+      // three price tags on the axis, pushed apart when they would overlap
+      const tags = [[d.tp, 'ptp'], [d.p1, 'pen'], [d.sl, 'psl']].map(([p, cl]) => ({ p, cl, y: pY(p) })).sort((a, b) => a.y - b.y);
+      if (sel) for (let i = 1; i < 3; i++) if (tags[i].y - tags[i - 1].y < 18) tags[i].y = tags[i - 1].y + 18;
+      tags.forEach((g) => { if (sel || g.cl === 'pen') axLab(g.p, g.cl, null, g.y); });
+    };
+    const drawShapes = () => {
+      gDraw.selectAll('*').remove(); gVp.selectAll('*').remove(); gDrAx.selectAll('*').remove();
+      for (const d of DR.list) {
+        const sel = d.id === DR.sel, cls = 'dr' + (sel ? ' sel' : ''), lc = sel ? '' : 'dim', col = colOf(d);
+        const L = (sel2) => sel2.style('stroke', col);
+        if (d.type === 'vp') {
+          const v = vpCalc(d); const xa = tX(Math.min(d.t1, d.t2)), xb = tX(Math.max(d.t1, d.t2)) + 1;
+          if (!v) continue;
+          const wmax = Math.max(24, (xb - xa) * 0.7), mx = d3.max(v.tot) || 1;
+          L(gVp.append('rect').attr('x', xa).attr('y', pY(v.hi)).attr('width', Math.max(1, xb - xa)).attr('height', Math.max(1, pY(v.lo) - pY(v.hi))).attr('class', 'vpbox' + (sel ? ' sel' : '')));
+          for (let i = 0; i < v.tot.length; i++) {
+            const y1 = pY(v.lo + (i + 1) * v.step), hgt = Math.max(1, pY(v.lo + i * v.step) - y1 - 1), inVA = i >= v.vaL && i <= v.vaH;
+            const wu = wmax * v.up[i] / mx, wd = wmax * v.dn[i] / mx;
+            gVp.append('rect').attr('x', xa).attr('y', y1).attr('width', wu).attr('height', hgt).attr('class', 'vpu' + (inVA ? '' : ' out'));
+            gVp.append('rect').attr('x', xa + wu).attr('y', y1).attr('width', wd).attr('height', hgt).attr('class', 'vpd' + (inVA ? '' : ' out'));
+          }
+          const pp = v.lo + (v.poc + 0.5) * v.step, vah = v.lo + (v.vaH + 1) * v.step, val = v.lo + v.vaL * v.step;
+          // POC (most traded price), VAH / VAL (edges of the 70% value area), each labelled on the chart and on the price axis
+          for (const [pv, nm, cl] of [[vah, 'VAH', 'vpva'], [val, 'VAL', 'vpva'], [pp, 'POC', 'vppoc']]) {
+            L(gDraw.append('line').attr('x1', xa).attr('x2', xb).attr('y1', pY(pv)).attr('y2', pY(pv)).attr('class', cl));
+            gDraw.append('text').attr('x', xb - 4).attr('y', pY(pv) - 4).attr('text-anchor', 'end').attr('class', 'vplab').style('fill', col).text(nm + ' ' + fp(+pv.toPrecision(6)));
+          }
+          axLab(pp, 'poc', col); axLab(vah, 'va ' + lc); axLab(val, 'va ' + lc);
+          if (sel) [['t1', 'p1'], ['t2', 'p1']].forEach(([t, p]) => gDraw.append('circle').attr('cx', tX(d[t])).attr('cy', pY(d[p])).attr('r', 6).attr('class', 'drh'));
+          continue;
+        }
+        if (isPos(d)) { drawPos(d, sel); continue; }
+        if (d.type === 'fib') {
+          const xa = Math.min(tX(d.t1), tX(d.t2)), xb = Math.max(tX(d.t1), tX(d.t2), xa + 60);
+          L(gDraw.append('line').attr('x1', tX(d.t1)).attr('y1', pY(d.p1)).attr('x2', tX(d.t2)).attr('y2', pY(d.p2)).attr('class', 'fibd'));
+          for (const f of [0, 0.236, 0.382, 0.5, 0.618, 0.705, 0.786, 1]) {
+            const pv = d.p2 + (d.p1 - d.p2) * f, key = f === 0.5 || f === 0.618 || f === 0.705;
+            L(gDraw.append('line').attr('x1', xa).attr('x2', xb).attr('y1', pY(pv)).attr('y2', pY(pv)).attr('class', 'fibl' + (key ? ' k' : '')));
+            gDraw.append('text').attr('x', xa + 4).attr('y', pY(pv) - 3).attr('class', 'vplab').style('fill', col).text(f + '　' + fp(+pv.toPrecision(6)));
+          }
+          if (sel) { axLab(d.p1, lc, col); axLab(d.p2, lc, col); dots(d); }
+          continue;
+        }
+        if (d.type === 'ray') {
+          const x1 = tX(d.t1), y1 = pY(d.p1), x2 = tX(d.t2), y2 = pY(d.p2), k = x2 !== x1 ? (y2 - y1) / (x2 - x1) : 0, xe = x2 >= x1 ? cw + 5 : -5, ye = x2 !== x1 ? y1 + k * (xe - x1) : y2;
+          L(gDraw.append('line').attr('x1', x1).attr('y1', y1).attr('x2', xe).attr('y2', ye).attr('class', cls));
+          if (xe > cw) axLab(zy.invert(y1 + k * (cw - x1)), lc, col);
+          if (sel) dots(d);
+          continue;
+        }
+        if (d.type === 'h') {
+          const y = pY(d.p1);
+          L(gDraw.append('line').attr('x1', 0).attr('x2', cw).attr('y1', y).attr('y2', y).attr('class', cls));
+          axLab(d.p1, '', col);
+          if (sel) gDraw.append('circle').attr('cx', cw / 2).attr('cy', y).attr('r', 6).attr('class', 'drh');
+        } else if (d.type === 'trend') {
+          L(gDraw.append('line').attr('x1', tX(d.t1)).attr('y1', pY(d.p1)).attr('x2', tX(d.t2)).attr('y2', pY(d.p2)).attr('class', cls));
+          axLab(d.p1, lc, col); axLab(d.p2, lc, col);
+          if (sel) [[d.t1, d.p1], [d.t2, d.p2]].forEach(([t, p]) => { const pct2 = pct(100 * (p / px - 1), 2); gDraw.append('text').attr('x', tX(t) + 8).attr('y', pY(p) - 8).attr('class', 'drpt').style('fill', col).text(fp(+p.toPrecision(6)) + '（' + pct2 + '）'); });
+          if (sel) [[d.t1, d.p1], [d.t2, d.p2]].forEach(([t, p]) => gDraw.append('circle').attr('cx', tX(t)).attr('cy', pY(p)).attr('r', 6).attr('class', 'drh'));
+        } else {
+          const x1 = Math.min(tX(d.t1), tX(d.t2)), x2 = Math.max(tX(d.t1), tX(d.t2)), y1 = Math.min(pY(d.p1), pY(d.p2)), y2 = Math.max(pY(d.p1), pY(d.p2));
+          L(gDraw.append('rect').attr('x', x1).attr('y', y1).attr('width', Math.max(1, x2 - x1)).attr('height', Math.max(1, y2 - y1)).attr('class', 'drr ' + cls)).style('fill', col).style('fill-opacity', 0.12);
+          axLab(d.p1, lc, col); axLab(d.p2, lc, col);
+          if (sel) { const top = Math.max(d.p1, d.p2), bot = Math.min(d.p1, d.p2); gDraw.append('text').attr('x', x1 + 6).attr('y', y1 + 14).attr('class', 'drpt').style('fill', col).text('高 ' + fp(+top.toPrecision(6)) + '　低 ' + fp(+bot.toPrecision(6)) + '　差 ' + pct(100 * (top / bot - 1), 2)); }
+          if (sel) [[d.t1, d.p1], [d.t2, d.p2], [d.t1, d.p2], [d.t2, d.p1]].forEach(([t, p]) => gDraw.append('circle').attr('cx', tX(t)).attr('cy', pY(p)).attr('r', 6).attr('class', 'drh'));
+        }
+      }
+      if (DR.pend) gDraw.append('circle').attr('cx', tX(DR.pend.t1)).attr('cy', pY(DR.pend.p1)).attr('r', 4).attr('class', 'drh');
+    };
+    const segD = (x, y, x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy || 1; const u = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L)); return Math.hypot(x - x1 - u * dx, y - y1 - u * dy); };
+    const hitShape = (d, x, y, tol) => {
+      if (d.type === 'vp') { const v = VPC.get(d) || vpCalc(d); if (!v) return false; const xa = tX(Math.min(d.t1, d.t2)), xb = tX(Math.max(d.t1, d.t2));
+        return x >= xa - tol && x <= xb + tol && y >= pY(v.hi) - tol && y <= pY(v.lo) + tol; }
+      if (d.type === 'h') return Math.abs(y - pY(d.p1)) <= tol;
+      if (isPos(d)) { const xa = Math.min(tX(d.t1), tX(d.t2)), xb = Math.max(tX(d.t1), tX(d.t2)), a = Math.min(pY(d.tp), pY(d.sl)), b = Math.max(pY(d.tp), pY(d.sl)); return x >= xa - tol && x <= xb + tol && y >= a - 4 && y <= b + 4; }
+      if (d.type === 'ray') { const x1 = tX(d.t1), x2 = tX(d.t2), k = x2 !== x1 ? (pY(d.p2) - pY(d.p1)) / (x2 - x1) : 0, xe = x2 >= x1 ? cw : 0; return segD(x, y, x1, pY(d.p1), xe, pY(d.p1) + k * (xe - x1)) <= tol; }
+      if (d.type === 'trend') return segD(x, y, tX(d.t1), pY(d.p1), tX(d.t2), pY(d.p2)) <= tol;
+      const x1 = Math.min(tX(d.t1), tX(d.t2)), x2 = Math.max(tX(d.t1), tX(d.t2)), y1 = Math.min(pY(d.p1), pY(d.p2)), y2 = Math.max(pY(d.p1), pY(d.p2));
+      return x >= x1 - tol && x <= x2 + tol && y >= y1 - tol && y <= y2 + tol;
+    };
+    const hitAny = (x, y, tol) => { for (let i = DR.list.length - 1; i >= 0; i--) if (hitShape(DR.list[i], x, y, tol)) return DR.list[i]; return null; };
+    // the nearest dot of the selected shape under (x,y)
+    const hitHandle = (d, x, y, tol) => { if (!d) return null; const h = d3.least(handles(d), (q) => Math.hypot(x - q.x, y - q.y)); return h && Math.hypot(x - h.x, y - h.y) <= tol ? h.k : null; };
+    const setHandle = (d, k, t, p) => {
+      if (!isPos(d)) { d[k[0]] = t; d[k[1]] = p; return; }
+      const L = d.type === 'long', g = Math.max(d.p1 * 1e-5, (VW.hi - VW.lo) * 0.004), mn = Math.min, mxx = Math.max;
+      if (k === 'tp') d.tp = L ? mxx(p, d.p1 + g) : mn(p, d.p1 - g);
+      else if (k === 'sl') d.sl = L ? mn(p, d.p1 - g) : mxx(p, d.p1 + g);
+      else if (k === 'w') d.t2 = mxx(t, d.t1 + bar);
+      else { const lo = mn(d.tp, d.sl) + g, hi = mxx(d.tp, d.sl) - g; d.p1 = mxx(lo, mn(hi, p)); d.t1 = mn(t, d.t2 - bar); }
+    };
+    // magnet: jump to the nearest open/high/low/close of the candle under the finger, or to the last price
+    const snap = (t, p, touch) => {
+      if (!S.mag) return p; const k = vis.find((q) => t >= q.t && t < q.t + bar); const c = k ? [k.h, k.l, k.o, k.c] : []; c.push(px);
+      const best = d3.least(c, (v) => Math.abs(pY(v) - pY(p))); return Math.abs(pY(best) - pY(p)) <= (touch ? 12 : 8) ? best : p;
+    };
+    const DRG = { h: null, d: null, t0: 0, p0: 0, orig: null };
+    // legend (top-left of chart)
+    const V = (txt, cls) => el('b', cls || null, txt);
+    const legend = (k, p) => {
+      const ch = k.c / k.o - 1, cl = ch >= 0 ? 'u' : 'd';
+      const l1 = el('div', 'l1');
+      if (phone) l1.append(el('span', 'sym', `${ft(k.t, tf)}·${tf}${k.live ? '未收' : ''}`), ' 收', V(fp(k.c), cl), V(pct(100 * ch, 2), cl));
+      else l1.append(el('span', 'sym', `${coin} · ${tf}${k.live ? '（未收）' : ''}`), el('span', 'dt', ' ' + fdt(k.t, tf)), ' 開', V(fp(k.o), cl), ' 高', V(fp(k.h), cl), ' 低', V(fp(k.l), cl), ' 收', V(fp(k.c), cl), ' ', V(pct(100 * ch, 2), cl));
+      const l2 = el('div', 'l2');
+      if (p != null) {
+        const b = bins.reduce((a, c) => (Math.abs(Math.log(c.p / p)) < Math.abs(Math.log(a.p / p)) ? c : a), bins[0] || { p, L: 0, S: 0 });
+        const below = p < px;
+        const cum = below ? d3.sum(bins, (q) => (q.p >= p && q.p < px ? q.L : 0)) : d3.sum(bins, (q) => (q.p <= p && q.p > px ? q.S : 0));
+        l2.append(`價位 ${fp(+p.toPrecision(6))}（${pct(100 * (p / px - 1), 2)}）${below ? '多單' : '空單'}強平：這格 `, V(money(below ? b.L : b.S)), '・到現價累積 ', V(money(cum)));
+      } else if (phone) l2.append('高 ', V(fp(k.h), cl), '　低 ', V(fp(k.l), cl), `　成交 ${money(k.v)}`);
+      else l2.append(`成交 ${money(k.v)}　拖曳移動、拖右邊價格軸拉伸、滑鼠停在圖上看任一價位的強平`);
+      ov.replaceChildren(l1, l2);
+    };
+    const near = (t) => { let k = cd[0], best = Infinity; for (const d of cd) { const g = Math.abs(d.t + bar / 2 - t); if (g < best) { best = g; k = d; } } return k; };
+    CH.redraw = () => draw();
+    const cross = (e) => {
+      const [mx, my] = Array.isArray(e) ? e : d3.pointer(e, svg.node());
+      if (my < mt || my > H - mb || mx > cw + ax) return;
+      const k = near(+zx.invert(Math.min(mx, cw)));
+      const xx = zx(k.t + bar / 2);
+      gX.style('display', null);
+      vl.attr('x1', xx).attr('x2', xx);
+      tlg.attr('transform', `translate(${Math.max(56, Math.min(cw - 56, xx))},0)`); tlt.text(fdt(k.t, tf));
+      const inPrice = my <= pBot;
+      hl.style('display', inPrice ? null : 'none'); pl.style('display', inPrice ? null : 'none');
+      let p = null;
+      if (inPrice) { hl.attr('y1', my).attr('y2', my); pl.attr('transform', `translate(0,${my - 9})`); p = zy.invert(my); plt.text(fp(+p.toPrecision(5))); }
+      legend(k, p);
+      if (lsH) lsText(lsAt(k.t + bar - 1));
+    };
+    const hideX = () => { gX.style('display', 'none'); legend(cd[cd.length - 1], null); };
+    // pointer handling: drag the chart (time + price), drag the price axis to stretch it,
+    // drag the time axis to zoom, pinch with two fingers, wheel to zoom, long-press for the crosshair
+    const node = svg.node(), P = new Map();
+    let mode = null, lp = null, moved = 0, sx = 0, sy = 0, lx = 0, ly = 0, pinch = null, lastTap = 0;
+    const loc = (e) => { const r = node.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+    const region = (x, y) => (y > H - mb ? 'xaxis' : x > cw && x <= cw + ax && y <= pBot ? 'yaxis' : 'plot');
+    const freeze = () => { if (VW.auto) { VW.auto = false; autoBtn(); } };
+    const panXY = (dx, dy) => {
+      const sp = VW.b - VW.a; VW.a -= dx * sp / cw; VW.b -= dx * sp / cw;
+      if (dy) { freeze(); const r = (VW.hi - VW.lo) / (pBot - mt); VW.lo += dy * r; VW.hi += dy * r; }
+      draw();
+    };
+    const stretchY = (dy) => { freeze(); const m = (VW.lo + VW.hi) / 2, k = Math.exp(dy * 0.006); VW.lo = m - (m - VW.lo) * k; VW.hi = m + (VW.hi - m) * k; draw(); };
+    const zoomAt = (x, k) => { const t = +zx.invert(Math.max(0, Math.min(cw, x))); VW.a = t - (t - VW.a) * k; VW.b = t + (VW.b - t) * k; draw(); };
+    node.addEventListener('pointerdown', (e) => {
+      const [x, y] = loc(e);
+      P.set(e.pointerId, [x, y]);
+      try { node.setPointerCapture(e.pointerId); } catch (_) {}
+      clearTimeout(lp);
+      if (P.size === 2) { const [p1, p2] = [...P.values()]; pinch = { d: Math.abs(p1[0] - p2[0]) || 1, mx: (p1[0] + p2[0]) / 2, my: (p1[1] + p2[1]) / 2 }; mode = 'pinch'; hideX(); return; }
+      mode = region(x, y); moved = 0; sx = lx = x; sy = ly = y;
+      const tol = e.pointerType === 'mouse' ? 7 : 16;
+      if (mode === 'plot' && x <= cw && y <= pBot) {
+        const t = +zx.invert(x), pr = DR.tool ? snap(t, zy.invert(y), e.pointerType !== 'mouse') : zy.invert(y);
+        if (DR.tool) {
+          hideX();
+          if (DR.tool === 'long' || DR.tool === 'short') {
+            const L = DR.tool === 'long', pp = (VW.hi - VW.lo) / (pBot - mt), ks = vis.slice(-15), tr = d3.mean(ks, (k, i) => (i ? Math.max(k.h, ks[i - 1].c) - Math.min(k.l, ks[i - 1].c) : k.h - k.l)) || pr * 0.005;
+            const r = Math.min(Math.max(1.5 * tr, 30 * pp), 0.25 * (VW.hi - VW.lo)), wd = Math.max(bar * 8, (VW.b - VW.a) * (phone ? 0.34 : 0.22));
+            const d = { id: newId(), type: DR.tool, t1: t, t2: t + wd, p1: pr, sl: L ? pr - r : pr + r, tp: L ? pr + 2 * r : Math.max(pr - 2 * r, pr * 0.02), c: TCOL[DR.tool] };
+            DR.list.push(d); DR.sel = d.id; DR.tool = null; drSave(); drUI(); draw(); mode = 'drawn'; return;
+          }
+          if (DR.tool === 'h') { const d = { id: newId(), type: 'h', p1: pr, c: TCOL.h }; DR.list.push(d); DR.sel = d.id; DR.tool = null; drSave(); drUI(); draw(); mode = 'drawn'; return; }
+          if (DR.pend) { Object.assign(DR.pend, { t2: t, p2: pr }); DR.sel = DR.pend.id; DR.pend = null; DR.tool = null; drSave(); drUI(); draw(); mode = 'drawn'; return; }
+          const d = { id: newId(), type: DR.tool, t1: t, p1: pr, t2: t, p2: pr, c: TCOL[DR.tool] }; DR.list.push(d); DRG.d = d; mode = 'draw'; return;
+        }
+        const cur = DR.list.find((d) => d.id === DR.sel);
+        const hh = hitHandle(cur, x, y, tol);
+        if (hh) { DRG.d = cur; DRG.h = hh; mode = 'handle'; hideX(); return; }
+        if (cur && hitShape(cur, x, y, tol)) { DRG.d = cur; DRG.t0 = t; DRG.p0 = pr; DRG.orig = { ...cur }; mode = 'move'; hideX(); return; }
+      }
+      if (mode === 'plot') {
+        if (e.pointerType === 'mouse') mode = 'pan';
+        else lp = setTimeout(() => { if (moved < 8) { mode = 'cross'; cross([lx, ly]); if (navigator.vibrate) navigator.vibrate(8); } }, 380);
+      }
+    });
+    node.addEventListener('pointermove', (e) => {
+      const [x, y] = loc(e);
+      if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') cross([x, y]); return; }
+      P.set(e.pointerId, [x, y]);
+      if (mode === 'pinch' && P.size === 2) {
+        const [p1, p2] = [...P.values()]; const d = Math.abs(p1[0] - p2[0]) || 1, mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2;
+        const k = pinch.d / d; const t = +zx.invert(mx);
+        VW.a = t - (t - VW.a) * k; VW.b = t + (VW.b - t) * k;
+        const sp = VW.b - VW.a; VW.a -= (mx - pinch.mx) * sp / cw; VW.b -= (mx - pinch.mx) * sp / cw;
+        if (Math.abs(my - pinch.my) > 0.5) { freeze(); const r = (VW.hi - VW.lo) / (pBot - mt); VW.lo += (my - pinch.my) * r; VW.hi += (my - pinch.my) * r; }
+        pinch = { d, mx, my }; draw(); return;
+      }
+      const dx = x - lx, dy = y - ly; lx = x; ly = y; moved = Math.max(moved, Math.hypot(x - sx, y - sy));
+      if (mode === 'draw' || mode === 'handle' || mode === 'move') {
+        const t = +zx.invert(Math.max(0, Math.min(cw, x))), pr0 = zy.invert(Math.max(mt, Math.min(pBot, y))), pr = mode === 'move' ? pr0 : snap(t, pr0, e.pointerType !== 'mouse'), d = DRG.d;
+        if (mode === 'draw') { d.t2 = t; d.p2 = pr; }
+        else if (mode === 'handle') { setHandle(d, DRG.h, t, pr); renderPos(); }
+        else { const o = DRG.orig, dt = t - DRG.t0, dp = pr - DRG.p0; d.p1 = o.p1 + dp; if (d.type !== 'h') { d.t1 = o.t1 + dt; d.t2 = o.t2 + dt; if (isPos(d)) { d.tp = o.tp + dp; d.sl = o.sl + dp; renderPos(); } else d.p2 = o.p2 + dp; } }
+        draw(); return;
+      }
+      if (mode === 'plot' && moved >= 8) { clearTimeout(lp); mode = 'pan'; hideX(); }
+      if (mode === 'pan') {
+        // price follows the finger once the drag is clearly vertical, or once auto-fit is already off
+        const vert = !VW.auto || Math.abs(y - sy) > 24 && Math.abs(y - sy) > 0.6 * Math.abs(x - sx);
+        panXY(dx, vert ? dy : 0);
+      } else if (mode === 'cross') cross([x, y]);
+      else if (mode === 'yaxis') stretchY(dy);
+      else if (mode === 'xaxis') { const c = VW.b - (VW.b - VW.a) * 0.1; const k = Math.exp(-dx * 0.006); VW.a = c - (c - VW.a) * k; VW.b = c + (VW.b - c) * k; draw(); }
+      if (mode === 'pan' && e.pointerType === 'mouse') cross([x, y]);
+    });
+    const up = (e) => {
+      if (!P.has(e.pointerId)) return;
+      P.delete(e.pointerId); clearTimeout(lp);
+      if (mode === 'pinch') { if (!P.size) mode = null; else { const [q] = [...P.values()]; mode = 'pan'; lx = q[0]; ly = q[1]; sx = lx; sy = ly; moved = 99; } return; }
+      if (mode === 'draw') {
+        const d = DRG.d;
+        if (moved < 8) { DR.pend = d; }   // tap-tap mode: wait for the second point
+        else { DR.sel = d.id; DR.tool = null; drSave(); }
+        drUI(); draw(); mode = null; return;
+      }
+      if (mode === 'handle' || mode === 'move') { if (moved >= 3) drSave(); else if (mode === 'move') { /* tap on the selected shape keeps it selected */ } drUI(); draw(); mode = null; return; }
+      if (mode === 'drawn') { mode = null; return; }
+      if (moved < 8 && e.type === 'pointerup' && (mode === 'plot' || mode === 'pan') && lx <= cw) {
+        const hit = hitAny(lx, ly, e.pointerType === 'mouse' ? 7 : 14);
+        if (hit || DR.sel) { DR.sel = hit ? hit.id : null; drUI(); draw(); if (hit) { lastTap = 0; mode = null; return; } }
+      }
+      if (moved < 8 && e.type === 'pointerup') {
+        const now = Date.now();
+        if (mode === 'yaxis') { if (now - lastTap < 350) { VW.auto = true; autoBtn(); draw(); } }
+        else if (mode === 'plot' || mode === 'pan') { if (now - lastTap < 300 && e.pointerType !== 'mouse') { $('z-reset').click(); } else cross([lx, ly]); }
+        lastTap = now;
+      }
+      mode = null;
+    };
+    node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
+    // in the page, #kc has touch-action:pan-y: a vertical swipe scrolls the page, a sideways drag moves the chart.
+    // Gestures that need both directions (crosshair after long-press, price/time axis, drawing, editing, two fingers) keep the page still.
+    node.addEventListener('touchmove', (e) => { if (['cross', 'yaxis', 'xaxis', 'draw', 'handle', 'move', 'pinch'].includes(mode) || e.touches.length > 1 || document.body.classList.contains('chartfull')) e.preventDefault(); }, { passive: false });
+    node.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !P.size) hideX(); });
+    node.addEventListener('dblclick', (e) => { if (DR.tool || DR.sel) return; const [x, y] = loc(e); if (region(x, y) === 'yaxis') { VW.auto = true; autoBtn(); draw(); } else $('z-reset').click(); });
+    node.addEventListener('wheel', (e) => {
+      e.preventDefault(); const [x, y] = loc(e);
+      if (region(x, y) === 'yaxis') { stretchY(e.deltaY * 0.4); return; }
+      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { panXY(-(e.deltaX || e.deltaY), 0); return; }
+      zoomAt(x, Math.exp(e.deltaY * 0.0015));
+    }, { passive: false });
+    // live updates (used by the always-on web version): merge the newest candle and price without rebuilding the chart
+    CH.live = (k, p) => {
+      if (p > 0) px = p;
+      if (k) {
+        const L = cd[cd.length - 1];
+        if (k.t === L.t) Object.assign(L, k);
+        else if (k.t > L.t) { const atEnd = $('golast').hidden; cd.push(k); lastT = k.t; CH.last = lastT; if (atEnd) { VW.a += bar; VW.b += bar; } }
+      }
+      if (P.size) return;
+      draw(); if (k && !$('pospanel').hidden) renderPos();
+      if (gX.style('display') === 'none') legend(cd[cd.length - 1], null);
+    };
+    // older candles arrived while scrolling back
+    CH.prepend = (rows) => { const add = rows.filter((r) => r.t < cd[0].t); if (!add.length) return; cd.unshift(...add); if (!P.size || mode === 'pan' || mode === 'pinch') draw(); };
+    CH.busy = () => P.size > 0;
+    draw();
+    legend(cd[cd.length - 1], null); renderPos();
+  };
+  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const w = $('kc').clientWidth; if (w && Math.abs(w - lastW) > 20) drawChart(); }, 200); });
+
+  // ---------- what to do with a signal (based on backtest results, addenda 13/51/66/67/111/113) ----------
+  const advise = (reasons) => {
+    const R = String(reasons || '');
+    const has = (re) => re.test(R);
+    const out = [];
+    let lv = 'watch';
+    if (R.includes('★')) {
+      lv = 'try';
+      out.push('★ 1h 空單回補（唯一回測通過）：回測做法是下一根 1h 開盤做多、抱 12 小時到時平倉。2024–26 年平均每筆 +1.7%～+2.7%（扣費後），但 2022 年是虧的、賺錢靠少數大行情，目前只在模擬。要跟就用最小倉位；止損可放在下方最近的多單強平堆外側（這一點沒回測過）。');
+    }
+    if (has(/異常漲/)) {
+      if (lv !== 'try') lv = 'no';
+      out.push('急漲後不要追多：回測追漲、賭回落都沒有優勢。真的想做，等回踩到前面突破位或結構低點守住再進，止損放在那個低點外。');
+    }
+    if (has(/異常跌/)) {
+      if (lv !== 'try') lv = 'no';
+      out.push('急跌後不要追空：回測強平潮、急跌後順勢空平均是虧的。也先別急著接，等不再破低、收回關鍵位再考慮做多。');
+    }
+    if (has(/多單平倉/) && !has(/異常跌/)) out.push('價格跌＋OI 大降＝多單被迫平倉：回測順勢空是虧的，不追空。');
+    if (has(/空單回補/) && !R.includes('★')) out.push('非 1h 的空單回補沒回測過，只當參考；以 1h 出現★為準。');
+    if (has(/新多進場|新空進場/)) out.push('OI 大增＝有人加槓桿進場：回測沒有方向優勢。要注意反向插針會掃到這批新倉的強平價。');
+    if (has(/爆量/) && !has(/異常/)) out.push('爆量只代表大資金進出，回測方向沒優勢：看爆量那根 K 收在高位還是低位，再配合結構判斷。');
+    if (has(/力極強/) && out.length < 2) out.push('主動買／賣單極端：回測兩個方向都沒優勢，只當情緒參考。');
+    const m = R.match(/(上方|下方) ([\d.]+)% 有(多|空)單強平堆 ([\d.]+M)/);
+    if (m) out.push(`${m[1]} ${m[2]}% 有${m[3]}單強平堆（${m[4]}）：價格可能去掃這裡。止損不要放在堆裡面，放到堆的外側；回測「磁吸」沒有優勢，不要拿它當進場理由。`);
+    if (!out.length) out.push('沒有特別狀況，照你原本的計畫。');
+    const name = { try: '可小試（模擬中）', no: '別追', watch: '觀察就好' }[lv];
+    return { lv, name, lines: out };
+  };
+  const advBox = (reasons, max = 99) => {
+    const A = advise(reasons);
+    const box = el('div', 'adv');
+    A.lines.slice(0, max).forEach((t, i) => {
+      const p = el('p');
+      if (i === 0) { const b = el('b', 'lv ' + A.lv, A.name); p.append(b); }
+      p.append(t);
+      box.appendChild(p);
+    });
+    if (A.lines.length > max) box.appendChild(el('small', null, '完整說明：點「看圖」。'));
+    return box;
+  };
+
+  // ---------- watch tab ----------
+  const tagList = (reasons, max = 99) => {
+    const box = el('div', 'tags');
+    const rank = (x) => (x.includes('★') ? 9 : TFS.indexOf(x.split(' ')[0]));
+    const all = String(reasons || '').split('；').filter(Boolean).sort((x, y) => rank(y) - rank(x));
+    const put = (list) => list.forEach((s) => box.appendChild(el('span', 'tag' + (s.includes('★') ? ' s' : s.includes('強平堆') ? ' liq' : ''), s.trim())));
+    put(all.slice(0, max));
+    if (all.length > max) {
+      const m = el('button', 'more', '還有 ' + (all.length - max) + ' 項'); m.type = 'button';
+      m.addEventListener('click', () => { m.remove(); put(all.slice(max)); });
+      box.appendChild(m);
+    }
+    return box;
+  };
+  const FILT = { all: () => true, fav: (r) => S.fav.has(r.symbol), star: (r) => r.reasons.includes('★'), abn: (r) => r.reasons.includes('異常'),
+    vol: (r) => r.reasons.includes('爆量'), oi: (r) => /回補|平倉|進場/.test(r.reasons), near: (r) => r.reasons.includes('強平堆') };
+  const renderCards = () => {
+    const box = $('cards'); box.replaceChildren();
+    let rows = D.hot.filter((r) => n(r.score) > 0 || S.fav.has(r.symbol) || (S.sort === 'major' && mrank(r.symbol) < 999)).filter(FILT[S.f]);
+    if (S.q) { rows = D.hot.filter((r) => r.symbol.includes(S.q)); const have = new Set(rows.map((r) => r.symbol));
+      rows = rows.concat(D.coins.filter((r) => r.symbol.includes(S.q) && !have.has(r.symbol)).map((r) => ({ symbol: r.symbol, price: r.price, chg24: r.chg24, score: '0', reasons: '', tf_flags: '00000' }))); }
+    rows = [...rows].sort(S.sort === 'up' ? (a, b) => n(b.chg24) - n(a.chg24) : S.sort === 'dn' ? (a, b) => n(a.chg24) - n(b.chg24)
+      : S.sort === 'major' ? (a, b) => byMajor(a.symbol, b.symbol) : (a, b) => n(b.score) - n(a.score));
+    const top = Math.max(1, ...D.hot.map((r) => n(r.score)));
+    if (!rows.length) { $('cards-more').hidden = true; $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣'; box.appendChild(el('p', 'empty', S.f === 'fav' ? '還沒有收藏。在卡片上按「☆ 收藏」。' : '目前沒有符合的幣。')); return; }
+    const all = rows.length; if (all > S.max) rows = rows.slice(0, S.max);
+    $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣，符合 ' + all + ' 個';
+    $('cards-more').hidden = all <= S.max; $('cards-more').textContent = '再顯示 ' + Math.min(30, all - S.max) + ' 個（還有 ' + (all - S.max) + ' 個）';
+    rows.forEach((r) => {
+      const c = el('article', 'card' + (r.reasons.includes('★') ? ' star' : ''));
+      const row = el('div', 'crow');
+      const lv = coinOf(r.symbol) || r, pxe = el('span', 'px', fp(n(lv.price))), che = el('span', 'chg ' + ud(n(lv.chg24)), pct(100 * n(lv.chg24)));
+      pxe.dataset.px = r.symbol; che.dataset.chg = r.symbol; row.append(el('h3', null, r.symbol), pxe, che);
+      const sc = el('div', 'score'); const bar = el('div', 'bar'); const fill = el('i'); fill.style.width = Math.round(100 * n(r.score) / top) + '%'; bar.appendChild(fill);
+      sc.append(el('span', null, '分數 ' + n(r.score).toFixed(1)), bar);
+      const tfs = el('div', 'tfs'); String(r.tf_flags || '00000').split('').forEach((f, i) => tfs.appendChild(el('span', f === '1' ? 'on' : '', TFS[i])));
+      sc.appendChild(tfs);
+      const acts = el('div', 'acts');
+      const g = el('button', 'go', canChart(r.symbol) ? '看圖 →' : '看多時區 →'); g.type = 'button'; g.addEventListener('click', () => openCoin(r.symbol));
+      const f = el('button', 'fav', S.fav.has(r.symbol) ? '★ 已收藏' : '☆ 收藏'); f.type = 'button'; f.setAttribute('aria-pressed', S.fav.has(r.symbol) ? 'true' : 'false'); f.addEventListener('click', () => toggleFav(r.symbol));
+      acts.append(g, f);
+      c.append(row, sc, tagList(r.reasons, 2), advBox(r.reasons, 1), acts);
+      box.appendChild(c);
+    });
+  };
+  $('filters').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; S.f = b.dataset.f; S.max = 30; press($('filters'), 'f', S.f); renderCards(); });
+  $('sorts').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (!b) return; S.sort = b.dataset.s; press($('sorts'), 's', S.sort); renderCards(); });
+  $('cards-more').addEventListener('click', () => { S.max += 30; renderCards(); });
+  $('q').addEventListener('input', (e) => { S.q = e.target.value.trim().toUpperCase(); renderCards(); });
+
+  // ---------- mtf tab ----------
+  const cellBg = (ret, tf) => {
+    const k = { '5m': 0.006, '15m': 0.01, '1h': 0.02, '4h': 0.04, '1d': 0.08 }[tf];
+    const a = Math.min(1, Math.abs(ret) / k);
+    return `color-mix(in srgb, ${ret >= 0 ? 'var(--up)' : 'var(--dn)'} ${Math.round(8 + 42 * a)}%, transparent)`;
+  };
+  const renderMtf = () => {
+    const tb = $('mtf-body'); tb.replaceChildren();
+    const by = {}; D.mtf.forEach((r) => { (by[r.symbol] = by[r.symbol] || {})[r.tf] = r; });
+    let order = D.hot.map((r) => r.symbol).filter((s) => by[s]).sort(byMajor);
+    if (S.mf === 'flag') order = order.filter((s) => TFS.some((t) => by[s][t] && by[s][t].labels));
+    if (S.mf === 'fav') order = order.filter((s) => S.fav.has(s));
+    if (!order.length) { const td = tb.insertRow().insertCell(); td.colSpan = 6; td.className = 'empty'; td.textContent = S.mf === 'fav' ? '還沒有收藏。' : '沒有符合的幣。'; return; }
+    order.forEach((s) => {
+      const tr = tb.insertRow(); tr.dataset.row = s;
+      if (S.hl === s) tr.style.outline = '2px solid var(--hot)';
+      const c0 = tr.insertCell(); c0.className = 'c'; const b = el('button', null, (S.fav.has(s) ? '★ ' : '') + s); b.type = 'button'; b.addEventListener('click', () => openCoin(s)); c0.appendChild(b);
+      TFS.forEach((t) => {
+        const r = by[s][t], td = tr.insertCell();
+        if (!r) { td.textContent = '—'; return; }
+        const d = el('div', 'cell'); d.style.background = cellBg(n(r.ret), t);
+        if (r.labels && r.labels.includes('★')) d.style.boxShadow = 'inset 0 0 0 2px var(--hot)';
+        d.append(el('b', null, pct(100 * n(r.ret), 2)));
+        if (r.labels) d.append(el('small', null, r.labels));
+        td.appendChild(d);
+      });
+    });
+  };
+  $('mtf-f').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; S.mf = b.dataset.f; S.hl = null; press($('mtf-f'), 'f', S.mf); renderMtf(); });
+
+  // ---------- liquidation ranking ----------
+  const renderRank = () => {
+    const box = $('rank'); box.replaceChildren();
+    const real = S.lf === 'real';
+    $('rk-l').textContent = real ? '多單被強平' : '下方 5% 多單強平堆';
+    $('rk-r').textContent = real ? '空單被強平' : '上方 5% 空單強平堆';
+    const L = (r) => n(real ? r.real_long24 : r.long_dn) || 0, R = (r) => n(real ? r.real_short24 : r.short_up) || 0;
+    const rows = [...D.liqsheet].sort((a, b) => L(b) + R(b) - L(a) - R(a));
+    const mx = Math.max(1e-9, ...rows.map((r) => Math.max(L(r), R(r))));
+    rows.forEach((r) => {
+      const d = el('div', 'rk');
+      const b = el('b', null, r.symbol); b.setAttribute('role', 'button'); b.tabIndex = 0; b.style.cursor = 'pointer';
+      b.addEventListener('click', () => openCoin(r.symbol)); b.addEventListener('keydown', (e) => { if (e.key === 'Enter') openCoin(r.symbol); });
+      const l = el('div', 'l'), ri = el('div', 'r');
+      const li = el('i'); li.style.width = (100 * L(r) / mx * 0.7) + '%';
+      const rr = el('i'); rr.style.width = (100 * R(r) / mx * 0.7) + '%';
+      l.append(el('span', null, money(1e6 * L(r))), li); ri.append(rr, el('span', null, money(1e6 * R(r))));
+      const rh = n(r.real_hours);
+      if (real && isFinite(rh) && rh < 23.5) { b.textContent = r.symbol; const sm = el('small', null, '近 ' + rh.toFixed(0) + 'h'); sm.style.cssText = 'display:block;font:12px var(--f);color:var(--mute);text-decoration:none'; b.appendChild(sm); }
+      d.append(b, l, ri); box.appendChild(d);
+    });
+  };
+  $('liq-f').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; S.lf = b.dataset.f; press($('liq-f'), 'f', S.lf); renderRank(); });
+
+  addEventListener('claude:export', (e) => {
+    if (!D.hot) return;
+    e.detail.setRows('#cards', D.hot.map((r) => ({ '幣': r.symbol, '價格': r.price, '24h 漲跌': pct(100 * n(r.chg24)), '分數': r.score, '狀況': r.reasons, '怎麼做': advise(r.reasons).name + '：' + advise(r.reasons).lines.join(' ') })));
+  });
+
+  loadAll().catch((err) => { const l = $('load'); if (l) l.textContent = '資料載入失敗，請重新整理。（' + err.message + '）'; });
+  window.RADAR = { D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, renderPick, fp, pct, n };
+}

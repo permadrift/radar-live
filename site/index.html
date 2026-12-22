@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://www.okx.com wss://ws.okx.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>盤面雷達</title>
+<meta name="description" content="加密貨幣強平地圖、即時 K 線、多時區訊號與觀察名單（OKX 公開行情）">
+<script src="boot.js"></script>
+<meta name="claude:search" content="加密貨幣盤面雷達：每小時更新的觀察名單、可拖曳縮放的強平地圖與 K 線、5 分鐘到日線的多時區訊號、實際強平排行。點幣種看圖、收藏常看的幣、用篩選按鈕整理清單。深色交易終端風格，手機底部分頁操作。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;
+ --bg:#121214;--bg2:#18181b;--panel:#1c1c1f;--ptop:#202024;--panel2:#252529;--edge:rgba(255,255,255,.07);
+ --ink:#ecebe6;--mute:#9b9994;--line:#2e2e33;--sh:rgba(0,0,0,.3);--hi:rgba(255,255,255,.05);
+ --hot:#cfa95c;--red:#e5534b;--blue:#4a90e2;--up:#4fc28b;--dn:#f0686a;
+ --f:-apple-system,"SF Pro Text",Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--fh:-apple-system,"SF Pro Display",Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+:root[data-os=other]{--f:Inter,"Noto Sans TC","Microsoft JhengHei",sans-serif;--fh:Inter,"Noto Sans TC","Microsoft JhengHei",sans-serif}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+:root[data-mode=day]{color-scheme:light;
+ --bg:#eceae6;--bg2:#f6f5f2;--panel:#faf9f7;--ptop:#ffffff;--panel2:#f0eeea;--edge:rgba(0,0,0,.08);
+ --ink:#1c1c1e;--mute:#6b6964;--line:#dcd9d3;--sh:rgba(40,35,25,.08);--hi:rgba(255,255,255,.8);
+ --hot:#8a6a2a;--red:#d9443d;--blue:#2f78c8;--up:#0f8a5a;--dn:#cf3b3b}
+.mode{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--edge);background:var(--panel2);font-size:13px}
+.mode svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:radial-gradient(120% 60% at 50% 0%,var(--bg2),var(--bg) 70%) fixed,var(--bg);color:var(--ink);font:16px/1.6 var(--f);overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-feature-settings:"tnum" 1;text-rendering:optimizeLegibility}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(14px,env(safe-area-inset-left))}
+header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid var(--edge);box-shadow:0 10px 30px var(--sh)}
+header.top .wrap{display:flex;align-items:center;gap:10px;min-height:62px;padding-top:env(safe-area-inset-top)}
+.brand{font:700 23px/1 var(--fh);letter-spacing:.01em;display:flex;align-items:center;gap:8px}
+.brand i{width:12px;height:12px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--ink) 15%,transparent)}
+.asof{margin-left:auto;font-size:12px;color:var(--mute);text-align:right;line-height:1.3}
+.asof .clock{display:block;font:600 14px var(--fh);color:var(--ink);letter-spacing:.02em;font-variant-numeric:tabular-nums}.asof .clock small{font:500 12px var(--f);color:var(--mute);margin-right:5px}
+.coins{display:flex;gap:10px;overflow-x:auto;padding:14px 0 10px;scroll-snap-type:x proximity;scrollbar-width:none}
+.coins::-webkit-scrollbar{display:none}
+.chip{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:7px 12px;min-height:44px;border-radius:12px;border:1px solid var(--edge);background:var(--panel)}
+.chip b{font:700 14px/1.2 var(--fh)}
+.chip span{font-size:12px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip[aria-pressed=true] span{color:inherit!important}
+.u{color:var(--up)}.d{color:var(--dn)}
+.panel{background:linear-gradient(180deg,var(--ptop),var(--panel));border:1px solid var(--edge);border-radius:22px;padding:22px 18px;box-shadow:inset 0 1px 0 var(--hi),0 14px 34px var(--sh)}
+.coinhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.coinhead h1{font:700 clamp(30px,7vw,46px)/1.05 var(--fh);margin:0;letter-spacing:-.02em}
+.coinhead .px{font:600 22px/1 var(--fh)}
+.coinhead .pill{font-size:13px;padding:3px 9px;border-radius:999px;background:var(--panel2)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0 8px}
+.kpi{background:var(--panel2);border-radius:14px;padding:12px 14px}
+.kpi small{display:block;color:var(--mute);font-size:12px}
+.kpi b{font:700 19px/1.25 var(--fh);white-space:nowrap}.kpi b.sm{font-size:16px}
+.kpi.red b{color:var(--red)}.kpi.blue b{color:var(--blue)}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
+.seg button{min-height:40px;min-width:44px;padding:0 13px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}
+.seg button{flex:1 1 0;padding:0 6px}.seg .lab{align-self:center;font-size:12px;color:var(--mute);flex:none;padding-right:2px}
+.chartbox{position:relative;margin-top:8px}
+body.chartfull{overflow:hidden}
+body.chartfull .chartpanel{position:fixed;inset:0;z-index:60;margin:0!important;border-radius:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(6px + env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:var(--bg)}
+body.chartfull .chartpanel .kpis,body.chartfull .chartpanel details.more,body.chartfull .chartpanel #c-oi{display:none}
+body.chartfull .chartpanel .coinhead{margin:0}body.chartfull .chartpanel .coinhead h1{font-size:22px}
+body.chartfull .chartpanel .tvbar{margin-top:6px}
+body.chartfull #kc{touch-action:none}
+body.chartfull .zoom{margin-top:6px}
+.zoom button.full[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+
+.drawbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 0;border-bottom:1px solid var(--edge)}
+.drawbar button{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 9px;border:0;border-radius:8px;background:transparent;color:var(--mute);font-size:12.5px}
+.drawbar button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.drawbar button[aria-pressed=true]{background:var(--hot);color:var(--bg);font-weight:700}
+.drawbar button:disabled{opacity:.35}
+.drawbar .dv{width:1px;height:18px;background:var(--edge)}
+.drhint{position:absolute;left:8px;bottom:30px;z-index:3;padding:3px 10px;border-radius:999px;font-size:12px;color:var(--bg);background:var(--hot);pointer-events:none}.drhint:empty{display:none}
+#kc.drawing{cursor:copy}
+.drawbar .sw{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--sw,var(--hot));box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--line)}
+.pal{margin-top:10px;padding:12px 14px 14px;border-radius:14px;background:linear-gradient(180deg,var(--btn1),var(--btn2));box-shadow:var(--raise)}.pal[hidden]{display:none}
+.palh{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mute);margin-bottom:10px}.palh button{min-height:34px;padding:0 14px;border:0;border-radius:10px;background:var(--well);color:var(--ink);box-shadow:var(--press)}
+.palsw{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:10px;justify-items:center}
+.palsw button{width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:50%;background:radial-gradient(circle at 35% 28%,color-mix(in srgb,var(--sw) 55%,white),var(--sw) 55%,color-mix(in srgb,var(--sw) 78%,black));box-shadow:0 2px 5px rgba(0,0,0,.4)}
+.palsw button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:3px}
+.own{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:14px;color:var(--mute)}.own input{width:56px;height:34px;padding:2px;border:0;border-radius:10px;background:var(--well);box-shadow:var(--press)}
+.drawbar [data-tool]:not([data-tool=long]):not([data-tool=short]) svg{color:var(--tc);stroke:var(--tc)}.drawbar [data-tool][aria-pressed=true]:not([data-tool=long]):not([data-tool=short]) svg{color:inherit;stroke:currentColor}
+.pz{stroke:none}.pz.tp{fill:var(--up);opacity:.16}.pz.sl{fill:var(--dn);opacity:.16}.pz.run{opacity:.24}.pz.sel{opacity:.22}
+.pe{stroke:var(--ink);stroke-width:1;opacity:.7}.ptx{font:500 10.5px var(--f)!important;fill:var(--ink2,var(--ink))!important;letter-spacing:.01em}.ptg rect{fill:var(--panel);opacity:.62}.ptg text{opacity:.86}.ptg.u text{fill:var(--up)!important}.ptg.d text{fill:var(--dn)!important}
+.drbg.ptp{fill:var(--up)}.drbg.psl{fill:var(--dn)}.drbg.pen{fill:var(--ink)}.drh.htp{stroke:var(--up)}.drh.hsl{stroke:var(--dn)}.drh.he,.drh.hw{stroke:var(--ink)}
+.fibd{stroke-width:1;stroke-dasharray:3 4;opacity:.6}.fibl{stroke-width:1;opacity:.6}.fibl.k{stroke-width:1.8;opacity:1}
+.selbar{position:absolute;left:6px;bottom:26px;z-index:4;display:flex;gap:2px;padding:3px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);box-shadow:0 4px 14px var(--sh)}.selbar[hidden],.selbar button[hidden]{display:none}
+.selbar button{min-height:34px;padding:0 10px;border:0;border-radius:8px;background:transparent;font-size:12.5px}
+.pospanel{margin-top:14px;padding:14px;border-radius:14px;background:var(--panel2)}.pospanel[hidden]{display:none}
+.pshead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:10px}.pshead b{font:700 18px var(--fh)}.pshead span{font-size:13px;color:var(--mute)}
+.psin{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.psin label{font-size:12px;color:var(--mute)}
+.psin input{display:block;width:100%;margin-top:3px;min-height:40px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 16px var(--fh);-moz-appearance:textfield}.psin input::-webkit-inner-spin-button{display:none}
+.psout{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px;margin-top:14px}.psout small{display:block;font-size:12px;color:var(--mute)}.psout b{font:700 16px var(--fh);color:var(--ink)}.psout .u b{color:var(--up)}.psout .d b{color:var(--dn)}
+.pswarn{margin:12px 0 0;padding:0;list-style:none}.pswarn li{margin-top:6px;padding:8px 11px;border-radius:9px;font-size:13px;line-height:1.55;background:color-mix(in srgb,var(--hot) 16%,transparent)}.pswarn:empty{display:none}.psbad{color:var(--dn);font-size:13px;margin:8px 0 0}
+.kpis:empty{display:none}.chip.pick{border-color:var(--hot);position:sticky;left:0;z-index:2}.chip.pick b{color:var(--hot)}
+.picker{margin:2px 0 14px;padding:14px}.picker[hidden]{display:none}.pkhead{display:flex;gap:8px;margin-bottom:10px}.pkhead input{flex:1;min-height:44px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);padding:0 14px}.pkhead button{width:44px;border-radius:12px;border:1px solid var(--line);background:transparent}
+.pklist{max-height:min(52vh,460px);overflow-y:auto;overscroll-behavior:contain}
+.pkrow{display:grid;grid-template-columns:1.3fr 1.2fr 1fr .9fr 1fr;gap:6px;align-items:center;width:100%;min-height:42px;padding:0 8px;border:0;border-bottom:1px solid var(--edge);background:transparent;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}.pkrow>:first-child{text-align:left}.pkrow b{font:700 14px var(--fh)}.pkrow .m{color:var(--mute)}.pkrow[aria-current]{background:var(--panel2)}.pkrow.pkh{min-height:30px;margin-top:8px;font-size:12px;color:var(--mute)}button.pkrow:hover{background:var(--panel2)}
+.morebtn{display:block;width:100%;margin-top:16px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}.morebtn[hidden]{display:none}
+.filebtn{flex:1;display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:10px;border:1px solid var(--line);font-size:14px;cursor:pointer}.filebtn input{position:absolute;width:1px;height:1px;opacity:0}
+body.chartfull .chartpanel .pospanel{display:none}
+[data-live][hidden]{display:none}
+.vpva{stroke-width:1.1;stroke-dasharray:4 3;opacity:.85}.vplab{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.dr{stroke:var(--hot);stroke-width:1.6;fill:none}.dr.sel{stroke-width:2.6}
+.drr{fill:color-mix(in srgb,var(--hot) 12%,transparent)}
+.drh{fill:var(--bg);stroke:var(--hot);stroke-width:2}
+.drbg{fill:var(--hot);opacity:.85}.drtx{fill:var(--bg)!important;font-weight:600}
+.ov .dt{color:var(--mute);font-weight:400}
+.lslab{font-size:11px!important}.lslab .lsp{fill:var(--hot)!important}.lslab .lsa{fill:#7fb0e8!important}
+path.lsp{fill:none;stroke:var(--hot);stroke-width:1.5}path.lsa{fill:none;stroke:#7fb0e8;stroke-width:1.3;opacity:.9}
+.lsone{stroke:var(--mute);stroke-dasharray:3 3;opacity:.6}.lst{font-size:10px!important}
+.vpu{fill:#4a90e2;opacity:.42}.vpd{fill:#f2f1ec;opacity:.30}.vpu.out{opacity:.20}.vpd.out{opacity:.13}
+:root[data-mode=day] .vpd{fill:#ffffff;stroke:#8fa3bd;stroke-width:.6;opacity:.85}:root[data-mode=day] .vpd.out{opacity:.45}
+.vppoc{stroke:var(--hot);stroke-width:1.6}.vpbox{fill:color-mix(in srgb,var(--hot) 4%,transparent);stroke:var(--hot);stroke-opacity:.25;stroke-dasharray:3 3}.vpbox.sel{stroke-opacity:.9}
+.drbg.dim{fill:color-mix(in srgb,var(--hot) 55%,var(--panel))}.drbg.va{fill:color-mix(in srgb,var(--mute) 75%,var(--panel))}.drpt{font-size:11px!important;fill:var(--hot)!important;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+
+
+.tvbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:16px;padding:6px 0;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge)}
+.tfs-bar{display:flex;gap:2px}
+.tvbar button{min-height:34px;min-width:40px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--mute);font-size:13px}
+.tvbar button[aria-pressed=true]{background:var(--panel2);color:var(--ink);font-weight:700}
+.tvbar .dv{width:1px;height:20px;background:var(--edge)}
+.selw{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.selw select{min-height:34px;border-radius:8px;border:1px solid var(--edge);background:var(--panel2);color:var(--ink);padding:0 8px;font-size:13px}
+.tg{display:flex;gap:2px;margin-left:auto}
+.ov{position:absolute;left:4px;top:2px;max-width:calc(100% - 120px);pointer-events:none;font-size:12px;line-height:1.55;color:var(--mute);font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--panel) 72%,transparent);border-radius:6px;padding:2px 6px}
+.ov .sym{color:var(--ink);font-weight:700;margin-right:4px}.ov b{color:var(--ink);font-weight:600;margin:0 2px}.ov b.u{color:var(--up)}.ov b.d{color:var(--dn)}
+.grid{stroke:var(--edge)}.sep{stroke:var(--edge)}.vol.u{fill:var(--up);opacity:.35}.vol.d{fill:var(--dn);opacity:.35}
+.axy .domain,#kc .domain{display:none}
+
+.zoom{display:flex;justify-content:center;gap:8px;margin-top:10px}
+.zoom button.auto{width:auto;padding:0 14px;font-size:14px}.zoom button.auto[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.golast{position:absolute;right:calc(17% + 62px);bottom:46px;z-index:3;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 92%,transparent);color:var(--ink);font-size:12px;box-shadow:0 4px 14px var(--sh)}
+.golast[hidden]{display:none}
+#kc text{pointer-events:none}
+.zoom button{width:48px;height:40px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 85%,transparent);font-size:18px;line-height:1}
+.read{font-size:14px;color:var(--mute);min-height:3.2em;margin:16px 0 10px;padding:10px 12px;border-radius:12px;background:var(--panel2);font-variant-numeric:tabular-nums}
+.read b{color:var(--ink)}
+#kc{position:relative;height:clamp(360px,62vh,620px);touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}
+#kc svg{display:block;width:100%;height:100%}
+#kc text{font:11px var(--f);fill:var(--mute)}
+.tick line{stroke:var(--line)}.domain{display:none}
+.wick{stroke-width:1}.wick.u{stroke:var(--up)}.wick.d{stroke:var(--dn)}.cu{fill:var(--up);stroke:var(--up)}.cd{fill:var(--dn);stroke:var(--dn)}
+.now{stroke:var(--hot);stroke-dasharray:5 4}.nowbg{fill:var(--hot)}.nowtx{fill:var(--bg)!important;font-weight:600}
+.cross{stroke:var(--mute);stroke-dasharray:2 3}.crbg{fill:var(--ink)}.crtx{fill:var(--bg)!important}
+.dot{stroke:var(--panel);stroke-width:1}.live{stroke-dasharray:2 2;opacity:.75}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--mute);margin-top:12px}
+details.more{margin-top:14px;font-size:13px;color:var(--mute)}details.more summary{cursor:pointer;min-height:40px;display:flex;align-items:center}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.hint{font-size:12px;color:var(--mute)}
+section.tab{display:none;padding:12px 0 32px}
+section.tab.on{display:block}
+h2{font:700 28px/1.2 var(--fh);margin:10px 0 8px;letter-spacing:-.01em;padding-bottom:12px;border-bottom:1px solid var(--edge)}
+.sub{color:var(--mute);font-size:15px;margin:0 0 20px;max-width:60ch}
+.tools{display:flex;flex-direction:column;gap:12px;margin-bottom:20px}
+.tools input{font-size:16px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);padding:0 16px;width:100%;max-width:420px}
+.filters{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.filters::-webkit-scrollbar{display:none}
+.filters button{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:14px}
+.filters button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+.card{background:linear-gradient(180deg,var(--ptop),var(--panel));border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--hi),0 10px 26px var(--sh);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.card.star{border-color:color-mix(in srgb,var(--hot) 70%,transparent)}
+.crow{display:flex;align-items:center;gap:10px}
+.crow h3{font:700 20px/1 var(--fh);margin:0}
+.crow .px{font-size:13px;color:var(--mute)}
+.crow .chg{margin-left:auto;font:600 15px/1 var(--fh)}
+.score{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:13px;color:var(--mute)}
+.score .bar{flex:1;height:6px;border-radius:3px;background:var(--panel2);overflow:hidden}
+.score .bar i{display:block;height:100%;background:var(--ink)}
+.tfs{display:flex;gap:4px}
+.tfs span{font-size:11px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);color:var(--mute)}
+.tfs span.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tags .more{font-size:12px;color:var(--mute);background:none;border:0;padding:3px 4px;text-decoration:underline;text-underline-offset:3px}
+.tag{font-size:13px;padding:4px 10px;border-radius:9px;background:var(--panel2)}
+.tag.s{background:var(--hot);color:var(--bg);font-weight:600}
+.tag.liq{background:color-mix(in srgb,var(--red) 18%,var(--panel2))}
+.adv{border-radius:14px;padding:12px 14px;background:var(--panel2);font-size:14px;line-height:1.65}
+.adv b.lv{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;margin-right:6px;vertical-align:1px}
+.lv.try{background:var(--hot);color:var(--bg)}.lv.no{background:var(--dn);color:var(--bg)}.lv.watch{background:var(--mute);color:var(--bg)}
+.adv p{margin:6px 0 0}.adv p:first-child{margin:0}.adv small{display:block;color:var(--mute);font-size:12px;margin-top:6px}
+.acts{display:flex;gap:10px}.acts button{flex:1}
+.acts button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:14px}
+.acts .go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.acts .fav[aria-pressed=true]{color:var(--hot);border-color:var(--hot);font-weight:600}
+.grid{overflow-x:auto;border-radius:14px;border:1px solid var(--edge);background:var(--panel)}
+.grid table{border-collapse:collapse;width:100%;font-size:13px}
+.grid th,.grid td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.grid th{position:sticky;top:0;background:var(--panel);font:600 12px var(--f);color:var(--mute)}
+.grid td.c{font:700 14px var(--fh);white-space:nowrap;width:1%}
+.grid td.c button{background:none;border:0;padding:0;font:inherit;text-decoration:underline;text-underline-offset:3px}
+.cell{min-width:92px;border-radius:10px;padding:7px 9px}
+.cell b{display:block;font:600 13px var(--fh)}
+.cell small{display:block;font-size:11px;line-height:1.3;color:var(--ink);opacity:.85}
+.rank{display:grid;gap:10px}
+.rk{display:grid;grid-template-columns:5.5em minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-height:44px}
+.rk b{font:700 15px var(--fh);background:none;border:0;padding:0;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.rk .l,.rk .r{display:flex;align-items:center;gap:6px;font-size:12px}
+.rk .l{justify-content:flex-end}
+.rk .l i,.rk .r i{display:block;height:12px;border-radius:3px}
+.rk .l i{background:var(--red)}.rk .r i{background:var(--blue)}
+.rkhead{display:grid;grid-template-columns:5.5em 1fr 1fr;gap:8px;font-size:12px;color:var(--mute);padding:0 10px}
+.rkhead span:nth-child(2){text-align:right}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.info .panel h3{font:700 17px var(--fh);margin:0 0 6px}
+.info ul{margin:0;padding-left:1.2em}
+.info li{margin:4px 0}
+.ok{color:var(--up);font-weight:600}.no{color:var(--dn);font-weight:600}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(14px) saturate(1.2);border-top:1px solid var(--edge);box-shadow:0 -10px 30px var(--sh);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs .wrap{display:grid;grid-template-columns:repeat(5,1fr)}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;color:var(--mute);text-decoration:none;font-size:12px}
+nav.tabs a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
+nav.tabs a[aria-current=page]{color:var(--ink);font-weight:700}nav.tabs a[aria-current=page] svg{stroke-width:2.4}
+.load{padding:40px 0;text-align:center;color:var(--mute)}
+.empty{padding:20px;text-align:center;color:var(--mute)}
+@media(min-width:900px){#kc{height:560px}}
+@media(min-width:1000px){
+ body{padding-bottom:0}
+ main.wrap{padding-top:60px}
+ nav.tabs{position:fixed;top:62px;bottom:auto;z-index:19;border-top:0;border-bottom:1px solid var(--edge);box-shadow:none}
+ nav.tabs .wrap{display:flex;gap:6px;padding-block:8px}
+ nav.tabs a{flex:none;flex-direction:row;gap:8px;min-height:42px;padding:0 18px;border-radius:12px;font-size:14px}
+ nav.tabs a[aria-current=page]{background:var(--panel2)}
+ #chart-tab.on{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+ #c-why{position:sticky;top:132px}#c-why .panel{margin-top:0!important}
+ #kc{height:min(70vh,680px)}
+ html{scroll-padding-top:130px}
+}
+@media(max-width:600px){
+ body{font-size:15px}
+ header.top .wrap{min-height:54px}.brand{font-size:19px}.asof{font-size:11px}
+ .mode{min-height:36px;padding:0 10px}.mode span{display:none}
+ .coins{gap:8px;padding:10px 0 6px}.chip{padding:5px 10px;min-height:40px;border-radius:10px}.chip b{font-size:13px}.chip span{font-size:11px}
+ .panel{padding:16px 14px;border-radius:18px}
+ .coinhead h1{font-size:30px}.coinhead .px{font-size:18px}.coinhead .pill{font-size:12px;padding:2px 8px}
+ .kpis{gap:8px;margin:12px 0 4px}.kpi{padding:9px 11px;border-radius:12px}.kpi b{font-size:16px}.kpi b.sm{font-size:14px}.kpi small{font-size:11px}
+ .seg{gap:6px;margin-top:10px}.seg button{min-height:38px;font-size:13px;border-radius:9px}.seg .lab{font-size:11px}
+ .ov{font-size:11px;line-height:1.45;max-width:calc(100% - 60px);padding:1px 4px}.tvbar button{min-width:36px;padding:0 8px}.tg{margin-left:0}
+ #kc{height:clamp(340px,56vh,560px)}
+ .drawbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.drawbar::-webkit-scrollbar{display:none}.drawbar button{flex:none;padding:0 8px}.drawbar .dv{flex:none}.pal{flex:none}
+ .psin{grid-template-columns:repeat(3,minmax(0,1fr))}.psout{grid-template-columns:repeat(2,minmax(0,1fr))}.pospanel{padding:12px}
+ .zoom{gap:6px}.zoom button{width:40px;height:38px;font-size:16px}.zoom button.auto{padding:0 10px;font-size:13px}
+ h2{font-size:24px;padding-bottom:8px}.sub{font-size:14px;margin-bottom:14px}
+ .tools{gap:10px;margin-bottom:14px}.filters button{min-height:38px;padding:0 12px;font-size:13px}
+ .cards{gap:12px}.card{padding:14px;gap:10px;border-radius:18px}.crow h3{font-size:18px}.adv{font-size:13px;padding:10px 12px}.tag{font-size:12px}
+ .score{font-size:12px}.tfs span{font-size:10px;padding:1px 5px}
+ nav.tabs a{min-height:54px;font-size:11px}nav.tabs a svg{width:20px;height:20px}
+ body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+}
+/* ---------- depth: raised surfaces, pressed states, a recessed chart ---------- */
+:root{--rt:rgba(255,255,255,.10);--rb:rgba(0,0,0,.55);--btn1:#34343a;--btn2:#242428;--well:#141416;
+ --raise:inset 0 1px 0 var(--rt),inset 0 -1px 0 rgba(0,0,0,.35),0 1px 2px rgba(0,0,0,.45),0 6px 14px rgba(0,0,0,.28);
+ --lift:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.4),0 2px 4px rgba(0,0,0,.4),0 18px 40px rgba(0,0,0,.42);
+ --press:inset 0 2px 5px rgba(0,0,0,.6),inset 0 -1px 0 rgba(255,255,255,.05);
+ --on1:#ffffff;--on2:#d6d4ce;--gold1:#e6c682;--gold2:#b88f42}
+:root[data-mode=day]{--rt:#ffffff;--btn1:#ffffff;--btn2:#ebe8e2;--well:#f1efeb;
+ --raise:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(90,75,50,.10),0 1px 2px rgba(70,55,30,.16),0 5px 12px rgba(70,55,30,.10);
+ --lift:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(90,75,50,.10),0 2px 4px rgba(70,55,30,.10),0 18px 36px rgba(70,55,30,.16);
+ --press:inset 0 2px 5px rgba(70,55,30,.22),inset 0 -1px 0 #fff;
+ --on1:#3a3a3e;--on2:#1a1a1c;--gold1:#a9853f;--gold2:#7a5c22}
+.panel,.card,.picker{box-shadow:var(--lift)}
+.kpi,.pospanel,.adv,.rk{background:linear-gradient(180deg,color-mix(in srgb,var(--panel2) 88%,white 4%),var(--panel2));box-shadow:var(--raise)}
+.chip,.mode,.filters button,.zoom button,.acts button,.filebtn,.morebtn,.pkhead button,.seg button,.golast,.selbar{background:linear-gradient(180deg,var(--btn1),var(--btn2));border-color:transparent;box-shadow:var(--raise)}
+.chip.pick{border-color:var(--hot);box-shadow:var(--raise)}
+.chip[aria-pressed=true],.filters button[aria-pressed=true],.zoom button[aria-pressed=true],.zoom button.auto[aria-pressed=true],.acts .go{background:linear-gradient(180deg,var(--on1),var(--on2));box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 1px 2px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.35)}
+.tfs-bar,.tg{padding:3px;border-radius:11px;background:var(--well);box-shadow:var(--press)}
+.tvbar button[aria-pressed=true]{background:linear-gradient(180deg,var(--btn1),var(--btn2));box-shadow:var(--raise)}
+.drawbar button[aria-pressed=true]{background:linear-gradient(180deg,var(--gold1),var(--gold2));box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 2px 6px rgba(0,0,0,.35)}
+.chartbox{margin-top:12px;padding:4px;border-radius:14px;background:var(--well);box-shadow:var(--press)}
+.tools input,.pkhead input,.psin input,.selw select{background:var(--well);border-color:transparent;box-shadow:var(--press)}
+.tag,.coinhead .pill{box-shadow:inset 0 1px 0 var(--rt),0 1px 2px rgba(0,0,0,.3)}
+.score .bar{background:var(--well);box-shadow:var(--press)}.score .bar i{background:linear-gradient(180deg,var(--gold1),var(--gold2))}
+.rk .l i{background:linear-gradient(180deg,color-mix(in srgb,var(--red) 80%,white),var(--red) 45%,color-mix(in srgb,var(--red) 75%,black))}
+.rk .r i{background:linear-gradient(180deg,color-mix(in srgb,var(--blue) 80%,white),var(--blue) 45%,color-mix(in srgb,var(--blue) 75%,black))}
+.brand i{background:radial-gradient(circle at 35% 30%,#fff,var(--on2) 55%,color-mix(in srgb,var(--on2) 60%,black));box-shadow:0 0 0 4px color-mix(in srgb,var(--ink) 12%,transparent),0 2px 5px rgba(0,0,0,.5)}
+nav.tabs a[aria-current=page] svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.chip,.zoom button,.acts button,.filters button,.mode,.morebtn,.tvbar button,.drawbar button,.selbar button{transition:transform .12s ease,box-shadow .12s ease}
+.chip:active,.zoom button:active,.acts button:active,.filters button:active,.mode:active,.morebtn:active,.filebtn:active{transform:translateY(1px) scale(.985);box-shadow:var(--press)}
+@media(hover:hover){.card{transition:transform .18s ease,box-shadow .18s ease}.card:hover{transform:translateY(-3px)}}
+@media(min-width:1000px){nav.tabs a[aria-current=page]{background:linear-gradient(180deg,var(--btn1),var(--btn2));box-shadow:var(--raise)}}
+/* ---------- full screen, upright and sideways ---------- */
+.tvbar .fullbtn{min-height:38px;padding:0 13px;border:0;border-radius:11px;font-weight:600;color:var(--ink);background:linear-gradient(180deg,var(--btn1),var(--btn2));box-shadow:var(--raise)}
+html.chartfull{overflow:hidden}
+body.chartfull .chartpanel .pal{position:absolute;z-index:5;left:10px;right:10px;top:calc(150px + env(safe-area-inset-top));margin:0;max-height:70%;overflow:auto}
+@media(max-width:560px){body.chartfull .tvbar .selw{font-size:0}.tvbar{flex-wrap:wrap}}
+@media(orientation:landscape) and (max-height:560px){
+ body.chartfull .chartpanel{display:grid;overflow:hidden;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);column-gap:8px;row-gap:4px;padding:calc(4px + env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+ body.chartfull .chartpanel>.coinhead{grid-column:1/3;grid-row:1;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;white-space:nowrap}
+ body.chartfull .chartpanel .coinhead h1{font-size:17px}body.chartfull .chartpanel .coinhead .px{font-size:15px}body.chartfull .chartpanel .coinhead .pill{display:none}
+ body.chartfull .chartpanel>.tvbar{grid-column:3/5;grid-row:1;margin:0;padding:0;border:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}
+ body.chartfull .tvbar>*{flex:none}body.chartfull .tvbar button{min-height:32px}body.chartfull .tvbar .dv{display:none}
+ body.chartfull .tvbar .fullbtn{order:9;margin-left:auto}
+ body.chartfull .chartpanel>.drawbar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap;width:46px;margin:0;padding:3px;border:0;border-radius:12px;overflow:hidden auto;background:var(--well);box-shadow:var(--press);gap:2px;align-items:stretch}
+ body.chartfull .drawbar button{padding:0;min-height:38px;justify-content:center;font-size:0;gap:0}body.chartfull .drawbar button span{display:none}body.chartfull .drawbar .dv{width:auto;height:1px;margin:3px 6px}
+ body.chartfull .chartpanel>.chartbox{grid-column:2/4;grid-row:2;margin:0;min-height:0;height:100%;box-sizing:border-box}
+ body.chartfull .chartpanel>.zoom{grid-column:4;grid-row:2;flex-direction:column;flex-wrap:nowrap;margin:0;gap:5px;overflow:hidden auto;justify-content:flex-start;padding:2px}
+ body.chartfull .zoom button{min-width:44px;width:44px;min-height:38px;height:38px;padding:0;font-size:14px;flex:none}body.chartfull .zoom #z-full{display:none}
+ body.chartfull .chartpanel>.hint,body.chartfull .chartpanel>.pospanel{display:none}
+ body.chartfull .chartpanel .pal{left:62px;right:auto;top:46px;width:min(420px,70vw);max-height:calc(100% - 56px)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#121214">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="盤面雷達">
+<style>
+.livebadge{display:inline-flex;align-items:center;gap:6px;margin-left:auto;margin-right:10px;padding:4px 10px;border-radius:999px;border:1px solid var(--edge);font-size:12px;color:var(--mute)}
+.livebadge i{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.livebadge.on{color:var(--ink)}.livebadge.on i{background:var(--up);box-shadow:0 0 0 0 var(--up);animation:lvp 2s infinite}
+@keyframes lvp{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--up) 60%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.livebadge+.asof{margin-left:0}
+.install ol{margin:6px 0 10px;padding-left:20px}.install li{margin:4px 0}.install h4{margin:12px 0 2px;font:700 15px var(--fh)}
+@media(max-width:600px){.livebadge{padding:6px;margin-right:6px;border:0}.livebadge b{display:none}.livebadge i{width:9px;height:9px}}
+.brand{white-space:nowrap}.asof .clock{white-space:nowrap}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="brand"><i aria-hidden="true"></i>盤面雷達</div>
+  <div class="asof" id="asofbox"><b class="clock" id="clock"></b><span id="asof">載入中…</span></div>
+  <button class="mode" id="mode" type="button" aria-label="切換白天／夜晚版面"><svg viewBox="0 0 24 24" id="mode-ic"></svg><span id="mode-tx">白天</span></button>
+</div></header>
+
+<main class="wrap">
+  <div class="coins" id="coins" role="group" aria-label="選擇幣種"></div>
+
+  <div class="picker panel" id="picker" hidden>
+    <div class="pkhead"><input id="pk-q" type="search" placeholder="找幣，例如 PEPE" autocomplete="off" aria-label="找幣"><button id="pk-x" type="button" aria-label="關閉">✕</button></div>
+    <div class="filters" id="pk-sort" role="group" aria-label="排序"><button data-s="vol" aria-pressed="true">成交額</button><button data-s="up" aria-pressed="false">24h 漲最多</button><button data-s="dn" aria-pressed="false">24h 跌最多</button><button data-s="s7" aria-pressed="false">7 日最強</button><button data-s="w7" aria-pressed="false">7 日最弱</button></div>
+    <div class="pkrow pkh"><span>幣</span><span>價格</span><span>24h</span><span>7 日</span><span>成交額</span></div>
+    <div class="pklist" id="pk-list"></div>
+    <p class="hint">7 日排行只列 24h 成交額 500 萬美元以上的幣。</p>
+  </div>
+
+  <section class="tab" id="chart-tab" data-tab="chart">
+    <div class="panel chartpanel">
+      <div class="coinhead"><h1 id="c-name">—</h1><span class="px" id="c-px"></span><span class="pill" id="c-chg"></span><span class="pill" id="c-r7" hidden></span><span class="pill" id="c-oi"></span></div>
+      <div class="kpis" id="c-kpis"></div>
+      <div class="tvbar" role="toolbar" aria-label="圖表工具列">
+        <div class="tfs-bar" id="seg-tf" role="group" aria-label="K 線時區"><button data-tf="1m" data-live aria-pressed="false">1m</button><button data-tf="5m" aria-pressed="false">5m</button><button data-tf="15m" aria-pressed="false">15m</button><button data-tf="1h" aria-pressed="true">1h</button><button data-tf="4h" aria-pressed="false">4h</button><button data-tf="1d" aria-pressed="false">1D</button></div>
+        <button id="z-full2" class="fullbtn" type="button" aria-pressed="false" aria-label="全螢幕">⛶ 全螢幕</button>
+        <span class="dv" aria-hidden="true"></span>
+        <label class="selw">強平堆<select id="layer-sel"><option value="0">全部</option><option value="1">近 1h 新增</option><option value="8">近 8h 新增</option><option value="24">近 24h 新增</option></select></label>
+        <div class="tg" id="seg-show" role="group" aria-label="圖上顯示"><button data-show="heat" aria-pressed="true">熱圖</button><button data-show="dots" aria-pressed="false">強平點</button></div>
+      </div>
+      <div class="drawbar" id="drawbar" role="toolbar" aria-label="畫圖工具"><button data-tool="long" aria-pressed="false" title="多單部位：點一下進場價，再拖圓點調止盈止損"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="9" rx="1" fill="var(--up)" fill-opacity=".45" stroke="var(--up)"/><rect x="4" y="13" width="16" height="6" rx="1" fill="var(--dn)" fill-opacity=".45" stroke="var(--dn)"/></svg><span>多單</span></button><button data-tool="short" aria-pressed="false" title="空單部位：點一下進場價，再拖圓點調止盈止損"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="6" rx="1" fill="var(--dn)" fill-opacity=".45" stroke="var(--dn)"/><rect x="4" y="11" width="16" height="9" rx="1" fill="var(--up)" fill-opacity=".45" stroke="var(--up)"/></svg><span>空單</span></button><span class="dv" aria-hidden="true"></span><button data-tool="h" aria-pressed="false" title="水平線"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18"/><circle cx="12" cy="12" r="2"/></svg><span>水平線</span></button><button data-tool="trend" aria-pressed="false" title="趨勢線"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L20 5"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="5" r="2"/></svg><span>趨勢線</span></button><button data-tool="ray" aria-pressed="false" title="射線：往右一直延伸"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19L21 6"/><circle cx="4" cy="19" r="2"/><circle cx="12" cy="13" r="2"/></svg><span>射線</span></button><button data-tool="rect" aria-pressed="false" title="矩形"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg><span>矩形</span></button><button data-tool="fib" aria-pressed="false" title="斐波那契回撤：從波段起點拖到終點"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16M4 9.5h16M4 13h16M4 20h16"/></svg><span>斐波那契</span></button><button data-tool="vp" aria-pressed="false" title="固定範圍成交量分布"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16"/><path d="M4 7h6M4 10h11M4 13h15M4 16h8M4 19h4"/></svg><span>成交量分布</span></button><span class="dv" aria-hidden="true"></span><button id="dr-mag" aria-pressed="true" title="磁吸：自動貼到 K 線的開高低收或現價"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/></svg><span>磁吸</span></button><button id="dr-undo" disabled title="復原（Ctrl+Z）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg><span>復原</span></button><button id="dr-redo" disabled title="重做（Ctrl+Y）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg><span>重做</span></button><button id="dr-ls" aria-pressed="true" title="顯示多空比副圖"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 8-8"/><path d="M3 20h18" opacity=".5"/></svg><span>多空比</span></button><button id="dr-col" title="線的顏色（先選線再選色＝改那條線；沒選線＝之後新畫的線）"><i class="sw"></i><span>顏色</span></button><span class="dv" aria-hidden="true"></span><button id="dr-del" disabled title="刪除選取的線（Delete 鍵）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg><span>刪除</span></button><button id="dr-clear" disabled title="清除這個幣的全部畫線"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16l9-9 3 3-9 9H7z"/></svg><span>清除</span></button></div>
+      <div class="pal" id="dr-pal" hidden><div class="palh"><span id="pal-for"></span><button type="button" id="pal-x" aria-label="收起顏色">完成</button></div><div class="palsw" id="pal-sw"></div><label class="own">自己調色 <input type="color" id="dr-own" value="#cfa95c"></label></div>
+      <div class="chartbox"><div id="kc" role="img" aria-label="K 線、成交量、估計強平堆、強平熱圖"></div><div class="ov" id="ov" aria-live="polite"></div><span class="drhint" id="drhint" aria-live="polite"></span><div class="selbar" id="selbar" role="group" aria-label="選取的圖形" hidden><button id="sb-flip" type="button">⇄ 多空對調</button><button id="sb-dup" type="button">複製</button><button id="sb-del" type="button">刪除</button></div><button id="golast" class="golast" hidden aria-label="回到最新K線">最新 »</button></div>
+      <div class="zoom" role="group" aria-label="移動與縮放"><button id="z-left" aria-label="往前看">‹</button><button id="z-out" aria-label="縮小">－</button><button id="z-reset" aria-label="回到最新">⟲</button><button id="z-in" aria-label="放大">＋</button><button id="z-right" aria-label="往後看">›</button><button id="z-full" class="full" aria-pressed="false" aria-label="全螢幕" title="全螢幕（圖可以上下左右自由拖）">⛶</button><button id="z-auto" class="auto" aria-pressed="true" title="價格軸自動貼合">自動</button></div>
+      <div class="pospanel" id="pospanel" hidden>
+        <div class="pshead"><b id="ps-t"></b><span id="ps-st"></span></div>
+        <p class="hint" style="margin:0 0 10px">拖圖上的圓點：綠＝止盈、紅＝止損、左白＝進場、右白＝寬度；拖色塊整個移動。也可以直接改下面的數字。</p>
+        <div class="psin"><label>進場<input id="ps-e" type="number" step="any" inputmode="decimal"></label><label>止盈<input id="ps-tp" type="number" step="any" inputmode="decimal"></label><label>止損<input id="ps-sl" type="number" step="any" inputmode="decimal"></label><label>本金 U<input id="ps-cap" type="number" step="any" min="1" inputmode="decimal"></label><label>每筆風險 %<input id="ps-risk" type="number" step="any" min="0.1" max="100" inputmode="decimal"></label><label>槓桿<input id="ps-lev" type="number" step="1" min="1" max="125" inputmode="numeric"></label></div>
+        <p class="psbad" id="ps-bad" hidden>價格順序不對：多單要 止盈 ＞ 進場 ＞ 止損，空單相反。</p>
+        <div class="psout" id="ps-out"></div>
+        <ul class="pswarn" id="ps-warn"></ul>
+        <p class="hint">已算入來回手續費＋滑價 0.14%。強平價用逐倉、維持保證金 0.5% 估計，實際看交易所。只是試算，不會下單。</p>
+      </div>
+      <details class="more"><summary>圖例與操作說明</summary><div class="legend"><span><i style="background:var(--red)"></i>多單強平（跌到那裡被迫賣）</span><span><i style="background:var(--blue)"></i>空單強平（漲到那裡被迫買）</span><span><i style="background:var(--hot)"></i>現價</span><span>K 線：綠漲紅跌，虛線＝還沒收盤；下方柱狀＝成交量</span><span>多單／空單部位：按「多單」或「空單」，在圖上點進場價，再拖圓點改止盈（綠）、止損（紅）、進場、寬度；下面會算倉位大小、扣費後盈虧比、強平價，也會標出之後先碰到止盈還是止損</span><span>斐波那契：0.5／0.618／0.705 加粗；射線會往右延伸；磁吸會貼齊 K 線的開高低收</span><span>畫線工具：水平線、趨勢線、矩形、成交量分布（選一段時間，看哪個價位成交最多；藍＝漲 K 的量、白＝跌 K 的量，畫在 K 線後面；實線＝最大量價位 POC，灰標＝七成成交的上下緣）；價格軸上會標出每條線的價位；每個幣分開存在你這台裝置，不會上傳</span><span>多空比副圖：金線＝大戶持倉多空比，藍線＝全體帳戶多空比，虛線＝1（多空一樣多）；5m／15m 用 5 分鐘資料，其他用 1 小時</span><span>圓點（可開關）＝OKX 實際強平單</span><span>底色（可開關）＝過去 5 天強平熱圖（只有 BTC、ETH）</span></div>
+      <p class="hint">按「⛶ 全螢幕」圖會鋪滿整個畫面，畫圖工具都還在；手機轉橫的會自動變全螢幕，轉回直的會自動還原（手機要先關掉直向鎖定）。手機：在圖上左右滑＝移動 K 線，上下滑＝捲動頁面；按 ⛶ 全螢幕後，圖可以上下左右自由拖（按 ✕ 回來）。電腦：拖曳上下左右自由移動。拖右邊價格軸＝拉高／壓扁；拖下方時間軸或兩指捏合／滾輪＝縮放時間。長按（電腦是滑鼠移過去）出現十字線，看那個價位的強平量和到現價的累積。按「自動」價格軸重新貼合；按 ⟲ 或雙擊圖回到最新、預設大小；圖右下「最新 »」跳回最新 K 線。要捲動整個頁面，請滑圖以外的地方。</p></details>
+    </div>
+    <div id="c-why"></div>
+  </section>
+
+  <section class="tab" id="watch-tab" data-tab="watch">
+    <h2>現在值得看的幣</h2>
+    <p class="sub">分數越高、越多時區同時有狀況。金色★是唯一回測通過的訊號（模擬中）。每張卡下面有「怎麼做」。</p>
+    <div class="tools">
+      <input id="q" type="search" placeholder="找幣，例如 SOL" autocomplete="off" inputmode="search" aria-label="找幣">
+      <div class="filters" id="filters" role="group" aria-label="篩選">
+        <button data-f="all" aria-pressed="true">全部</button>
+        <button data-f="fav" aria-pressed="false">收藏</button>
+        <button data-f="star" aria-pressed="false">★ 回補</button>
+        <button data-f="abn" aria-pressed="false">異常漲跌</button>
+        <button data-f="vol" aria-pressed="false">爆量</button>
+        <button data-f="oi" aria-pressed="false">OI 大變</button>
+        <button data-f="near" aria-pressed="false">強平堆很近</button>
+      </div>
+      <div class="filters" id="sorts" role="group" aria-label="排序">
+        <button data-s="major" aria-pressed="true">主流優先</button>
+        <button data-s="score" aria-pressed="false">依分數</button>
+        <button data-s="up" aria-pressed="false">漲最多</button>
+        <button data-s="dn" aria-pressed="false">跌最多</button>
+      </div>
+    </div>
+    <p class="hint" id="cards-n"></p>
+    <div class="cards" id="cards"></div>
+    <button class="morebtn" id="cards-more" type="button" hidden></button>
+  </section>
+
+  <section class="tab" id="mtf-tab" data-tab="mtf">
+    <h2>多時區訊號</h2>
+    <p class="sub">每格是該時區最新收盤 K 的漲跌，顏色越深動越大。點幣名看圖。</p>
+    <div class="tools"><div class="filters" id="mtf-f" role="group" aria-label="篩選"><button data-f="flag" aria-pressed="true">只看有狀況</button><button data-f="all" aria-pressed="false">全部</button><button data-f="fav" aria-pressed="false">收藏</button></div></div>
+    <div class="grid"><table><thead><tr><th>幣</th><th>5m</th><th>15m</th><th>1h</th><th>4h</th><th>1d</th></tr></thead><tbody id="mtf-body"></tbody></table></div>
+  </section>
+
+  <section class="tab" id="liq-tab" data-tab="liq">
+    <h2>強平排行</h2>
+    <p class="sub">紅＝多單被強平，藍＝空單被強平。可切換成現價上下 5% 的估計強平堆。點幣名看圖。</p>
+    <div class="filters" id="liq-f" role="group" aria-label="排行依據" style="margin-bottom:10px"><button data-f="real" aria-pressed="true">實際強平（近 24h）</button><button data-f="est" aria-pressed="false">上下 5% 估計強平堆</button></div>
+    <div class="rkhead"><span>幣</span><span id="rk-l">多單</span><span id="rk-r">空單</span></div>
+    <div class="rank" id="rank"></div>
+  </section>
+
+  <section class="tab" id="info-tab" data-tab="info">
+    <h2>怎麼用、可信度</h2>
+    <p class="sub">K 線和現價每秒直接從 OKX 更新；強平地圖、熱圖、觀察名單由雲端定時重算（排程由 GitHub 決定，通常 30～80 分鐘一次，頁首會寫資料時間）。金額只算 OKX，比全市場小。回測用的是幣安資料。</p>
+    <div class="info">
+      <div class="panel install"><h3>放到手機、電腦桌面當 App</h3>
+        <h4>iPhone／iPad（要用 Safari 開）</h4><ol><li>按下方「分享」鈕（方框加箭頭）。</li><li>往下滑，點「加入主畫面」。</li><li>按「新增」。主畫面就會出現盤面雷達圖示，點開是全螢幕。</li></ol>
+        <h4>Android（Chrome）</h4><ol><li>按右上角「⋮」。</li><li>點「加到主畫面」或「安裝應用程式」，再按「安裝」。</li></ol>
+        <h4>電腦（Chrome 或 Edge）</h4><ol><li>網址列右邊有個「安裝」小圖示（螢幕加箭頭），點它；或從「⋮」選單找「安裝盤面雷達」／「應用程式 → 將此網站安裝為應用程式」。</li><li>裝好後桌面、開始選單都會有圖示，可以釘選到工作列。</li></ol>
+        <p class="hint">不用登入、不用 AI、電腦不用開著也能看。右上角綠點「即時」代表正在連 OKX；灰色「連線中」代表網路斷了，會自己重連。</p></div>
+      <div class="panel"><h3>隱私與安全</h3><ul>
+        <li>沒有帳號、沒有登入、沒有追蹤或廣告程式，不收集任何個人資料。</li>
+        <li>你的收藏、畫線、白天／夜晚設定只存在你自己這台裝置的瀏覽器裡，不會上傳；別人看不到，換裝置也不會跟過去。</li>
+        <li>網頁只會連三個地方：這個網站本身、OKX 公開行情（不需要金鑰、不能下單）、Google 字型（只下載字型）。</li>
+        <li>只顯示公開行情，沒有任何交易所金鑰或下單功能，被別人打開也不會影響任何帳戶。</li>
+        <li>清除瀏覽器的網站資料，就會刪掉這台裝置上的收藏和畫線。</li></ul></div>
+      <div class="panel"><h3>備份／搬到別的裝置</h3><p class="hint">收藏和畫線只存在這台裝置。換手機、換電腦或網址改了，先在舊的按「匯出」，再到新的按「匯入」。</p><div class="acts"><button id="bk-out" type="button">匯出備份</button><label class="filebtn">匯入備份<input id="bk-in" type="file" accept=".json,application/json"></label></div><p class="hint" id="bk-msg" aria-live="polite"></p></div>
+      <div class="panel"><h3>強平地圖</h3><ul><li>用 OI 變化和多空帳戶比，假設新倉 10／25／50／100 倍，估計強平價堆在哪。</li><li>用途：預期插針打到哪、止損不要放在大強平堆裡。</li><li>磁吸、強平潮反轉都<span class="no">沒有</span>回測優勢（增補 111）。</li></ul></div>
+      <div class="panel"><h3>★ 空單回補順勢做多</h3><ul><li>1h：4 小時漲幅在自己 30 天前 20%，OI 4 小時降幅在前 5%。</li><li>回測 <span class="ok">通過</span>：2024-25 +2.7%、2025-26 +1.7%、2022-23 +0.24%（12 小時，扣費）。</li><li>但 2022 年虧、靠少數大行情 → 只做前瞻模擬，不上實盤。</li></ul></div>
+      <div class="panel"><h3>其他標籤</h3><ul><li>異常漲跌、爆量、新多／新空進場、多單平倉、買賣力極強：回測<span class="no">都沒有</span>方向優勢（增補 13、51、66、67、113）。</li><li>大波動、強平潮之後，順勢做空偏虧：不要追空。</li></ul></div>
+      <div class="panel"><h3>真正下單</h3><ul><li>唯一驗證過的規則仍是週末七天動能名單（研究儀表板）。</li><li>這個雷達是幫你決定「現在看哪幾個幣」，不是叫你進場。</li></ul></div>
+    </div>
+  </section>
+  <div class="load" id="load">資料載入中…</div>
+</main>
+
+<nav class="tabs" aria-label="分頁"><div class="wrap">
+  <a href="#chart" data-to="chart"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>看圖</a>
+  <a href="#watch" data-to="watch"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-3"/><circle cx="12" cy="12" r="1.5"/></svg>觀察</a>
+  <a href="#mtf" data-to="mtf"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>多時區</a>
+  <a href="#liq" data-to="liq"><svg viewBox="0 0 24 24"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-12"/></svg>強平</a>
+  <a href="#info" data-to="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></svg>說明</a>
+</div></nav>
+
+<script src="vendor/d3.min.js"></script>
+<script src="app.js"></script>
+<script src="live.js"></script>
+</body>
+</html>
