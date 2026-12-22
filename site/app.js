@@ -70,6 +70,8 @@
     drawChart();
   };
 
+  const CH = { redraw: null, def: null, last: 0, span0: 0 };   // handles into the chart that is on screen
+
   // ---------- day / night ----------
   const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>';
   const MOON = '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>';
@@ -78,7 +80,7 @@
     // the button shows the mode you switch TO
     $('mode-ic').innerHTML = m === 'day' ? MOON : SUN;
     $('mode-tx').textContent = m === 'day' ? '夜晚' : '白天';
-    store.set('mode', m);
+    store.set('mode', m); if (CH.recolor) CH.recolor();
   };
   setMode(store.get('mode', 'night'));
   $('mode').addEventListener('click', () => setMode(document.documentElement.dataset.mode === 'day' ? 'night' : 'day'));
@@ -191,7 +193,6 @@
     showPress(); drawChart(); });
   // view state (kept while coin+tf stay the same): time window [a,b], price range when not auto-fit
   const VW = { key: null, a: 0, b: 0, auto: true, lo: 0, hi: 0 };
-  const CH = { redraw: null, def: null, last: 0, span0: 0 };
   const autoBtn = () => { const b = $('z-auto'); if (b) b.setAttribute('aria-pressed', VW.auto ? 'true' : 'false'); };
   const shiftT = (f) => { if (!CH.redraw) return; const sp = VW.b - VW.a; VW.a += sp * f; VW.b += sp * f; CH.redraw(); };
   const scaleT = (k) => { if (!CH.redraw) return; const sp = VW.b - VW.a, anchor = CH.last <= VW.b && CH.last >= VW.a ? VW.b - sp * 0.1 : (VW.a + VW.b) / 2;
@@ -378,7 +379,7 @@
     const box = $('kc'), ov = $('ov');
     if (!$('chart-tab').classList.contains('on')) return;
     const coin = S.coin, tf = S.tf, lay = S.layer;
-    CH.redraw = CH.live = CH.prepend = CH.posState = null;
+    if (CH.stop) CH.stop(); CH.redraw = CH.live = CH.prepend = CH.posState = CH.recolor = CH.stop = null;
     if (!D.candles) { box.replaceChildren(el('p', 'empty', 'K 線載入中…')); return; }
     if (window.RADAR_onDraw) window.RADAR_onDraw(coin, tf);
     box.replaceChildren();
@@ -417,22 +418,24 @@
     $('golast').style.right = (mw + ax + 10) + 'px'; $('golast').style.bottom = (mb + volH + 14) + 'px';
     const zy = d3.scaleLinear().range([pBot, mt]);
     const yv = d3.scaleLinear().range([H - mb, H - mb - volH]);
-    const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`);
+    // Layers, back to front: canvas (grid, heat) → svg (volume profile) → canvas (candles, volume, map) → svg (axes, drawings, crosshair).
+    // Everything with many pieces is painted on canvas; only what is on screen is painted, at most once per frame.
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const layer = () => { const c = document.createElement('canvas'); c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.setAttribute('aria-hidden', 'true'); box.appendChild(c); return c.getContext('2d'); };
+    const gA = layer(), svgB = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'back').attr('aria-hidden', 'true'), gB = layer();
+    let COL = {};
+    const colors = () => { const q = el('i'); q.style.display = 'none'; box.appendChild(q); const get = (v) => { q.style.color = `var(${v})`; return getComputedStyle(q).color; };
+      COL = { up: get('--up'), dn: get('--dn'), edge: get('--edge'), panel: get('--panel') }; q.remove(); };
+    colors();
+    const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'front');
     const uid = 'c' + Math.random().toString(36).slice(2, 7);
     const defs = svg.append('defs');
     defs.append('clipPath').attr('id', uid + 'p').append('rect').attr('width', cw).attr('height', pBot);
     defs.append('clipPath').attr('id', uid + 'v').append('rect').attr('y', pBot).attr('width', cw).attr('height', H - mb - pBot);
-    defs.append('clipPath').attr('id', uid + 'm').append('rect').attr('x', cw + ax).attr('width', mw).attr('height', pBot);
     svg.append('rect').attr('width', W).attr('height', H).style('fill', 'transparent');
-    const gGrid = svg.append('g');
-    const gHeat = svg.append('g').attr('clip-path', `url(#${uid}p)`);
-    const gVol = svg.append('g').attr('clip-path', `url(#${uid}v)`);
     const gLs = svg.append('g');
-    const gVp = svg.append('g').attr('clip-path', `url(#${uid}p)`);   // volume profile bars sit behind the candles
-    const gC = svg.append('g').attr('clip-path', `url(#${uid}p)`);
-    const gReal = svg.append('g').attr('clip-path', `url(#${uid}p)`);
+    const gVp = svgB.append('g').attr('clip-path', `url(#${uid}p)`);   // volume profile bars sit behind the candles
     const gDraw = svg.append('g').attr('clip-path', `url(#${uid}p)`);
-    const gMap = svg.append('g').attr('clip-path', `url(#${uid}m)`);
     const gAxY = svg.append('g').attr('class', 'axy');
     const gAxX = svg.append('g').attr('transform', `translate(0,${H - mb})`);
     svg.append('line').attr('x1', 0).attr('x2', cw).attr('y1', pBot + 3).attr('y2', pBot + 3).attr('class', 'sep');
@@ -454,48 +457,76 @@
     const heatK = heat.filter((d) => Math.max(d.l, d.s) >= hmax * 0.15);
     const rmax = d3.max(real, (d) => d.u) || 1;
     let zx = d3.scaleTime().range([0, cw]), vis = cd;
+    // first candle whose time is ≥ t (candles are sorted)
+    const ixAt = d3.bisector((d) => d.t).left;
+    const sync = () => { clampV(); zx.domain([VW.a, VW.b]); zy.domain([VW.lo, VW.hi]); };
+    let ease = false;   // while the chart is being moved, the price scale glides to its new range instead of jumping
     const fit = () => {
       clampV(); zx.domain([VW.a, VW.b]);
-      const [a, b] = zx.domain();
-      vis = cd.filter((d) => d.t + bar >= +a && d.t <= +b);
+      const a = VW.a, b = VW.b;
+      vis = cd.slice(ixAt(cd, a - bar), Math.max(0, ixAt(cd, b + 1)));
       if (!vis.length) vis = cd.slice(-5);
-      let lo = d3.min(vis, (d) => d.l), hi = d3.max(vis, (d) => d.h);
-      if (cd[cd.length - 1].t <= +b) { lo = Math.min(lo, px); hi = Math.max(hi, px); }
-      const pad = (hi - lo) * 0.08 || hi * 0.01;
-      if (VW.auto) { VW.lo = lo - pad; VW.hi = hi + pad; }
-      zy.domain([VW.lo, VW.hi]);
-      $('golast').hidden = lastT <= +b;
-      yv.domain([0, d3.max(vis, (d) => d.v) || 1]);
+      let lo = d3.min(vis, (d) => d.l), hi = d3.max(vis, (d) => d.h), vm = d3.max(vis, (d) => d.v) || 1, more = false;
+      if (cd[cd.length - 1].t <= b) { lo = Math.min(lo, px); hi = Math.max(hi, px); }
+      const pad = (hi - lo) * 0.08 || hi * 0.01; lo -= pad; hi += pad;
+      const v0 = yv.domain()[1];
+      if (ease) {
+        const g = (from, to, unit) => { if (Math.abs(to - from) < unit * 0.002) return to; more = true; return from + (to - from) * 0.28; };
+        if (VW.auto) { VW.lo = g(VW.lo, lo, hi - lo); VW.hi = g(VW.hi, hi, hi - lo); }
+        vm = g(v0, vm, vm);
+      } else if (VW.auto) { VW.lo = lo; VW.hi = hi; }
+      zy.domain([VW.lo, VW.hi]); yv.domain([0, vm]);
+      $('golast').hidden = lastT <= b;
+      return more;
+    };
+    const paint = (ya, yb, yt) => {
+      const bw = (VW.b - VW.a) / cw, X = (t) => (t - VW.a) / bw, kY = (pBot - mt) / (VW.hi - VW.lo), Y = (p) => pBot - (p - VW.lo) * kY;
+      const cwid = Math.max(1.5, bar / bw * 0.72), px1 = 1 / dpr, sn = (v) => Math.round(v * dpr) / dpr;   // snap to device pixels: crisp edges
+      const clear = (g) => { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H); };
+      const clip = (g, x, y, w, h, f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); f(); g.restore(); };
+      // the second canvas is only needed when a volume profile has to sit between the heat map and the candles
+      const two = DR.list.some((d) => d.type === 'vp'), g1 = gA, g2 = two ? gB : gA;
+      gB.canvas.style.display = svgB.node().style.display = two ? 'block' : 'none';
+      clear(gA); if (two) clear(gB);
+      clip(g1, 0, 0, cw, pBot, () => {
+        g1.fillStyle = COL.edge; for (const v of yt) g1.fillRect(0, sn(Y(v)), cw, Math.max(px1, 1));
+        for (const d of heatK) {
+          const x = X(d.t), w = Math.max(1, 36e5 / bw); if (x + w < 0 || x > cw) continue;
+          const y = Y(d.p * 1.0025), h = Math.max(1, Y(d.p / 1.0025) - y); if (y > pBot || y + h < 0) continue;
+          g1.globalAlpha = 0.02 + 0.2 * (Math.max(d.l, d.s) / hmax); g1.fillStyle = d.l >= d.s ? RED : BLUE; g1.fillRect(x, y, w, h);
+        }
+      });
+      const volY = H - mb, vk = volH / yv.domain()[1];
+      clip(g2, 0, pBot, cw, H - mb - pBot, () => {
+        g2.globalAlpha = 0.35;
+        for (const up of [true, false]) { g2.fillStyle = up ? COL.up : COL.dn; g2.beginPath();
+          for (const d of vis) if ((d.c >= d.o) === up) { const h = d.v * vk; if (h > 0) g2.rect(X(d.t + bar / 2) - cwid / 2, volY - h, cwid, h); } g2.fill(); }
+      });
+      clip(g2, 0, 0, cw, pBot, () => {
+        for (const up of [true, false]) { g2.fillStyle = up ? COL.up : COL.dn; g2.beginPath();
+          for (const d of vis) if ((d.c >= d.o) === up && !d.live) candle(d); g2.fill(); }
+        const L = vis[vis.length - 1]; if (L && L.live) { g2.globalAlpha = 0.75; g2.fillStyle = L.c >= L.o ? COL.up : COL.dn; g2.beginPath(); candle(L); g2.fill(); g2.globalAlpha = 1; }
+        g2.strokeStyle = COL.panel; g2.lineWidth = 1; g2.globalAlpha = 0.75;
+        for (const d of real) { const x = X(d.t + 45e4), y = Y(d.p); if (x < -8 || x > cw + 8 || y < -8 || y > pBot + 8) continue;
+          g2.fillStyle = d.side === 'long' ? RED : BLUE; g2.beginPath(); g2.arc(x, y, 1.5 + 4 * Math.sqrt(d.u / rmax), 0, 7); g2.fill(); g2.stroke(); }
+      });
+      function candle(d) {
+        const m = X(d.t + bar / 2), yh = Y(d.h), yl2 = Y(d.l), y1 = Y(Math.max(d.o, d.c)), h = Math.max(1, Y(Math.min(d.o, d.c)) - y1);
+        g2.rect(sn(m - 0.5), yh, 1, Math.max(1, yl2 - yh));
+        if (cwid > 2.2) g2.rect(sn(m - cwid / 2), y1, Math.max(px1, sn(cwid)), h);
+      }
+      if (mw) clip(g2, cw + ax, 0, mw, pBot, () => {
+        const inR = bins.filter((q) => q.p >= ya && q.p <= yb), mmax = d3.max(inR, (q) => Math.max(q.l, q.s)) || 1; g2.globalAlpha = 0.85;
+        for (const q of inR) { const y = Y(q.p * 1.00125); g2.fillStyle = q.l > 0 ? RED : BLUE; g2.fillRect(cw + ax + 2, y, (mw - 6) * Math.max(q.l, q.s) / mmax, Math.max(1, Y(q.p / 1.00125) - y - 0.5)); }
+      });
+      CH.stats = { candles: vis.length, painted: (CH.stats ? CH.stats.painted : 0) + 1 };
     };
     const draw = () => {
-      fit();
+      const more = fit();
       if (window.RADAR_more && VW.a < cd[0].t + (VW.b - VW.a) * 0.2) window.RADAR_more(coin, tf, cd[0].t);
       const [ya, yb] = zy.domain();
-      gHeat.selectAll('rect').data(heatK).join('rect')
-        .attr('x', (d) => zx(d.t)).attr('width', (d) => Math.max(1, zx(d.t + 36e5) - zx(d.t)))
-        .attr('y', (d) => zy(d.p * 1.0025)).attr('height', (d) => Math.max(1, zy(d.p / 1.0025) - zy(d.p * 1.0025)))
-        .style('fill', (d) => (d.l >= d.s ? RED : BLUE)).style('opacity', (d) => 0.02 + 0.2 * (Math.max(d.l, d.s) / hmax));
-      const cwid = Math.max(1.5, (zx(cd[0].t + bar) - zx(cd[0].t)) * 0.72);
-      gVol.selectAll('rect').data(vis).join('rect')
-        .attr('x', (d) => zx(d.t + bar / 2) - cwid / 2).attr('width', cwid)
-        .attr('y', (d) => yv(d.v)).attr('height', (d) => Math.max(0, H - mb - yv(d.v)))
-        .attr('class', (d) => 'vol ' + (d.c >= d.o ? 'u' : 'd'));
-      const cs = gC.selectAll('g').data(vis).join((en) => { const g = en.append('g'); g.append('line'); g.append('rect'); return g; });
-      cs.select('line').attr('x1', (d) => zx(d.t + bar / 2)).attr('x2', (d) => zx(d.t + bar / 2)).attr('y1', (d) => zy(d.h)).attr('y2', (d) => zy(d.l))
-        .attr('class', (d) => 'wick ' + (d.c >= d.o ? 'u' : 'd') + (d.live ? ' live' : ''));
-      cs.select('rect').attr('x', (d) => zx(d.t + bar / 2) - cwid / 2).attr('width', cwid)
-        .attr('y', (d) => zy(Math.max(d.o, d.c))).attr('height', (d) => Math.max(1, Math.abs(zy(d.o) - zy(d.c))))
-        .attr('class', (d) => (d.c >= d.o ? 'cu' : 'cd') + (d.live ? ' live' : ''));
-      gReal.selectAll('circle').data(real).join('circle').attr('cx', (d) => zx(d.t + 45e4)).attr('cy', (d) => zy(d.p))
-        .attr('r', (d) => 1.5 + 4 * Math.sqrt(d.u / rmax)).style('fill', (d) => (d.side === 'long' ? RED : BLUE)).style('opacity', 0.75).attr('class', 'dot');
-      const inR = bins.filter((b) => b.p >= ya && b.p <= yb);
-      const mmax = d3.max(inR, (b) => Math.max(b.l, b.s)) || 1;
-      const xm = d3.scaleLinear().domain([0, mmax]).range([0, mw - 6]);
-      gMap.selectAll('rect').data(inR).join('rect').attr('x', cw + ax + 2).attr('width', (b) => xm(Math.max(b.l, b.s)))
-        .attr('y', (b) => zy(b.p * 1.00125)).attr('height', (b) => Math.max(1, zy(b.p / 1.00125) - zy(b.p * 1.00125) - 0.5))
-        .attr('rx', 1).style('fill', (b) => (b.l > 0 ? RED : BLUE)).style('opacity', 0.85);
       const yt = zy.ticks(Math.max(5, Math.floor((pBot - mt) / 42)));
-      gGrid.selectAll('line').data(yt).join('line').attr('x1', 0).attr('x2', cw).attr('y1', (d) => zy(d)).attr('y2', (d) => zy(d)).attr('class', 'grid');
+      paint(ya, yb, yt);
       gAxY.attr('transform', `translate(${cw},0)`).call(d3.axisRight(zy).tickValues(yt).tickFormat(fp).tickSize(0));
       gAxY.selectAll('.tick text').attr('x', 6);
       // time axis: more ticks; the first tick and every new day show the date
@@ -513,7 +544,23 @@
         gNow.append('rect').attr('x', cw + 1).attr('y', zy(px) - 9).attr('width', ax - 2).attr('height', 18).attr('rx', 3).attr('class', 'nowbg');
         gNow.append('text').attr('x', cw + ax / 2).attr('y', zy(px) + 4).attr('text-anchor', 'middle').attr('class', 'nowtx').text(fp(px));
       }
+      return more;
     };
+    // one repaint per screen frame, no matter how many finger moves arrive in between
+    let raf = 0, fling = null, crossAt = null;
+    const frame = (now) => {
+      raf = 0; if (!svg.node().isConnected) return;
+      if (fling) {   // keep gliding after the finger lets go, slowing down smoothly
+        const dt = Math.min(48, now - fling.t); fling.t = now; const sp = VW.b - VW.a, a0 = VW.a, dx = fling.v * dt; VW.a -= dx * sp / cw; VW.b -= dx * sp / cw;
+        fling.v *= Math.exp(-dt / 325); clampV(); if (Math.abs(fling.v) < 0.02 || Math.abs(VW.a - a0) < sp * 1e-7) fling = null;
+      }
+      ease = true; const more = draw(); ease = false;
+      if (crossAt) { const q = crossAt; crossAt = null; cross(q); }
+      if (fling || more) raf = requestAnimationFrame(frame);
+    };
+    const sched = () => { sync(); if (!raf) raf = requestAnimationFrame(frame); };
+    CH.stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; fling = null; };
+    CH.recolor = () => { colors(); draw(); }; CH.view = () => [VW.a, VW.b, VW.lo, VW.hi];
     drLoad(coin); drUI();
     // ---- long/short ratio pane (top traders' positions vs all accounts) ----
     const lsAt = (t) => { let r = null; for (const d of lsr) { if (d.t <= t) r = d; else break; } return r; };
@@ -522,15 +569,15 @@
       lsLab.append('tspan').text('　'); lsLab.append('tspan').attr('class', 'lsa').text('全體帳戶 ' + (isFinite(r.a) ? r.a.toFixed(2) : '—')); };
     const drawLs = () => {
       gLs.selectAll('*').remove(); if (!lsH) return;
-      const [a, b] = zx.domain(); const vis = lsr.filter((d) => d.t >= +a - 36e5 && d.t <= +b);
+      const a = VW.a, b = VW.b, vis = lsr.filter((d) => d.t >= a - 36e5 && d.t <= b + 36e5);
       const vals = vis.flatMap((d) => [d.a, d.p]).filter(isFinite);
       if (!vals.length) { lsText(null); return; }
       let lo = d3.min(vals), hi = d3.max(vals); const pd = (hi - lo) * 0.12 || 0.05; yl.domain([lo - pd, hi + pd]);
       const g = gLs.append('g').attr('clip-path', `url(#${uid}v)`);
       if (yl.domain()[0] < 1 && yl.domain()[1] > 1) g.append('line').attr('x1', 0).attr('x2', cw).attr('y1', yl(1)).attr('y2', yl(1)).attr('class', 'lsone');
       const ln = (k) => d3.line().defined((d) => isFinite(d[k])).x((d) => zx(d.t)).y((d) => yl(d[k]));
-      g.append('path').attr('d', ln('a')(lsr)).attr('class', 'lsa');
-      g.append('path').attr('d', ln('p')(lsr)).attr('class', 'lsp');
+      g.append('path').attr('d', ln('a')(vis)).attr('class', 'lsa');
+      g.append('path').attr('d', ln('p')(vis)).attr('class', 'lsp');
       const tk = yl.ticks(2);
       gLs.selectAll('text.lst').data(tk).join('text').attr('class', 'lst').attr('x', cw + 6).attr('y', (d) => yl(d) + 4).text((d) => d.toFixed(2));
       lsText(vis[vis.length - 1]);
@@ -539,7 +586,8 @@
     // fixed-range volume profile: spread each candle's volume over its high-low range, split by candle colour
     const VPC = new WeakMap();
     const vpCalc = (d) => {
-      const a = Math.min(d.t1, d.t2), b = Math.max(d.t1, d.t2);
+      const a = Math.min(d.t1, d.t2), b = Math.max(d.t1, d.t2), Lk = cd[cd.length - 1], key = [a, b, cd.length, b >= Lk.t ? Lk.v : 0].join(), old = VPC.get(d);
+      if (old && old.key === key) return old;
       const ks = cd.filter((k) => k.t + bar > a && k.t <= b);
       if (!ks.length) return null;
       const lo = d3.min(ks, (k) => k.l), hi = d3.max(ks, (k) => k.h), N = 28, step = (hi - lo) / N || 1;
@@ -552,7 +600,7 @@
       const tot = up.map((u, i) => u + dn[i]), sum = d3.sum(tot); const poc = tot.indexOf(d3.max(tot));
       let va = tot[poc], i = poc, j = poc;   // 70% value area grown around the point of control
       while (va < sum * 0.7 && (i > 0 || j < N - 1)) { const l = i > 0 ? tot[i - 1] : -1, h = j < N - 1 ? tot[j + 1] : -1; if (h >= l) va += tot[++j]; else va += tot[--i]; }
-      const r = { lo, hi, step, up, dn, tot, poc, vaL: i, vaH: j, sum, n: ks.length };
+      const r = { key, lo, hi, step, up, dn, tot, poc, vaL: i, vaH: j, sum, n: ks.length };
       VPC.set(d, r); return r;
     };
     const axLab = (p, cls, col, y0) => {
@@ -715,8 +763,8 @@
       else l2.append(`成交 ${money(k.v)}　拖曳移動、拖右邊價格軸拉伸、滑鼠停在圖上看任一價位的強平`);
       ov.replaceChildren(l1, l2);
     };
-    const near = (t) => { let k = cd[0], best = Infinity; for (const d of cd) { const g = Math.abs(d.t + bar / 2 - t); if (g < best) { best = g; k = d; } } return k; };
-    CH.redraw = () => draw();
+    const near = (t) => { const i = Math.max(0, Math.min(cd.length - 1, ixAt(cd, t - bar / 2))), a = cd[i], b = cd[i - 1]; return b && Math.abs(b.t + bar / 2 - t) < Math.abs(a.t + bar / 2 - t) ? b : a; };
+    CH.redraw = () => sched();
     const cross = (e) => {
       const [mx, my] = Array.isArray(e) ? e : d3.pointer(e, svg.node());
       if (my < mt || my > H - mb || mx > cw + ax) return;
@@ -736,19 +784,21 @@
     // pointer handling: drag the chart (time + price), drag the price axis to stretch it,
     // drag the time axis to zoom, pinch with two fingers, wheel to zoom, long-press for the crosshair
     const node = svg.node(), P = new Map();
+    const TR = [];   // last finger positions, used for the glide after letting go
     let mode = null, lp = null, moved = 0, sx = 0, sy = 0, lx = 0, ly = 0, pinch = null, lastTap = 0;
-    const loc = (e) => { const r = node.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+    let box0 = null;   // chart position, measured once per touch
+    const loc = (e) => { const r = box0 || node.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
     const region = (x, y) => (y > H - mb ? 'xaxis' : x > cw && x <= cw + ax && y <= pBot ? 'yaxis' : 'plot');
     const freeze = () => { if (VW.auto) { VW.auto = false; autoBtn(); } };
     const panXY = (dx, dy) => {
       const sp = VW.b - VW.a; VW.a -= dx * sp / cw; VW.b -= dx * sp / cw;
       if (dy) { freeze(); const r = (VW.hi - VW.lo) / (pBot - mt); VW.lo += dy * r; VW.hi += dy * r; }
-      draw();
+      sched();
     };
-    const stretchY = (dy) => { freeze(); const m = (VW.lo + VW.hi) / 2, k = Math.exp(dy * 0.006); VW.lo = m - (m - VW.lo) * k; VW.hi = m + (VW.hi - m) * k; draw(); };
-    const zoomAt = (x, k) => { const t = +zx.invert(Math.max(0, Math.min(cw, x))); VW.a = t - (t - VW.a) * k; VW.b = t + (VW.b - t) * k; draw(); };
+    const stretchY = (dy) => { freeze(); const m = (VW.lo + VW.hi) / 2, k = Math.exp(dy * 0.006); VW.lo = m - (m - VW.lo) * k; VW.hi = m + (VW.hi - m) * k; sched(); };
+    const zoomAt = (x, k) => { const t = +zx.invert(Math.max(0, Math.min(cw, x))); VW.a = t - (t - VW.a) * k; VW.b = t + (VW.b - t) * k; sched(); };
     node.addEventListener('pointerdown', (e) => {
-      const [x, y] = loc(e);
+      box0 = null; const [x, y] = loc(e); fling = null; TR.length = 0; if (e.pointerType !== 'mouse') box0 = node.getBoundingClientRect();
       P.set(e.pointerId, [x, y]);
       try { node.setPointerCapture(e.pointerId); } catch (_) {}
       clearTimeout(lp);
@@ -789,7 +839,7 @@
         VW.a = t - (t - VW.a) * k; VW.b = t + (VW.b - t) * k;
         const sp = VW.b - VW.a; VW.a -= (mx - pinch.mx) * sp / cw; VW.b -= (mx - pinch.mx) * sp / cw;
         if (Math.abs(my - pinch.my) > 0.5) { freeze(); const r = (VW.hi - VW.lo) / (pBot - mt); VW.lo += (my - pinch.my) * r; VW.hi += (my - pinch.my) * r; }
-        pinch = { d, mx, my }; draw(); return;
+        pinch = { d, mx, my }; sched(); return;
       }
       const dx = x - lx, dy = y - ly; lx = x; ly = y; moved = Math.max(moved, Math.hypot(x - sx, y - sy));
       if (mode === 'draw' || mode === 'handle' || mode === 'move') {
@@ -797,22 +847,27 @@
         if (mode === 'draw') { d.t2 = t; d.p2 = pr; }
         else if (mode === 'handle') { setHandle(d, DRG.h, t, pr); renderPos(); }
         else { const o = DRG.orig, dt = t - DRG.t0, dp = pr - DRG.p0; d.p1 = o.p1 + dp; if (d.type !== 'h') { d.t1 = o.t1 + dt; d.t2 = o.t2 + dt; if (isPos(d)) { d.tp = o.tp + dp; d.sl = o.sl + dp; renderPos(); } else d.p2 = o.p2 + dp; } }
-        draw(); return;
+        sched(); return;
       }
       if (mode === 'plot' && moved >= 8) { clearTimeout(lp); mode = 'pan'; hideX(); }
       if (mode === 'pan') {
         // price follows the finger once the drag is clearly vertical, or once auto-fit is already off
         const vert = !VW.auto || Math.abs(y - sy) > 24 && Math.abs(y - sy) > 0.6 * Math.abs(x - sx);
+        TR.push([e.timeStamp, x]); while (TR.length > 2 && e.timeStamp - TR[0][0] > 90) TR.shift();
         panXY(dx, vert ? dy : 0);
       } else if (mode === 'cross') cross([x, y]);
       else if (mode === 'yaxis') stretchY(dy);
-      else if (mode === 'xaxis') { const c = VW.b - (VW.b - VW.a) * 0.1; const k = Math.exp(-dx * 0.006); VW.a = c - (c - VW.a) * k; VW.b = c + (VW.b - c) * k; draw(); }
-      if (mode === 'pan' && e.pointerType === 'mouse') cross([x, y]);
+      else if (mode === 'xaxis') { const c = VW.b - (VW.b - VW.a) * 0.1; const k = Math.exp(-dx * 0.006); VW.a = c - (c - VW.a) * k; VW.b = c + (VW.b - c) * k; sched(); }
+      if (mode === 'pan' && e.pointerType === 'mouse') crossAt = [x, y];
     });
     const up = (e) => {
       if (!P.has(e.pointerId)) return;
-      P.delete(e.pointerId); clearTimeout(lp);
+      P.delete(e.pointerId); clearTimeout(lp); if (!P.size) box0 = null;
       if (mode === 'pinch') { if (!P.size) mode = null; else { const [q] = [...P.values()]; mode = 'pan'; lx = q[0]; ly = q[1]; sx = lx; sy = ly; moved = 99; } return; }
+      if (mode === 'pan' && e.type === 'pointerup' && moved >= 8 && TR.length > 1 && e.timeStamp - TR[TR.length - 1][0] < 60 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const q = TR[0], z = TR[TR.length - 1], v = (z[1] - q[1]) / Math.max(8, z[0] - q[0]);
+        if (Math.abs(v) > 0.12) { fling = { v: Math.max(-4, Math.min(4, v)), t: performance.now() }; if (gX.style('display') !== 'none') hideX(); sched(); }
+      }
       if (mode === 'draw') {
         const d = DRG.d;
         if (moved < 8) { DR.pend = d; }   // tap-tap mode: wait for the second point
@@ -854,11 +909,11 @@
         else if (k.t > L.t) { const atEnd = $('golast').hidden; cd.push(k); lastT = k.t; CH.last = lastT; if (atEnd) { VW.a += bar; VW.b += bar; } }
       }
       if (P.size) return;
-      draw(); if (k && !$('pospanel').hidden) renderPos();
+      sched(); if (k && !$('pospanel').hidden) renderPos();
       if (gX.style('display') === 'none') legend(cd[cd.length - 1], null);
     };
     // older candles arrived while scrolling back
-    CH.prepend = (rows) => { const add = rows.filter((r) => r.t < cd[0].t); if (!add.length) return; cd.unshift(...add); if (!P.size || mode === 'pan' || mode === 'pinch') draw(); };
+    CH.prepend = (rows) => { const add = rows.filter((r) => r.t < cd[0].t); if (!add.length) return; cd.unshift(...add); if (!P.size || mode === 'pan' || mode === 'pinch') sched(); };
     CH.busy = () => P.size > 0;
     draw();
     legend(cd[cd.length - 1], null); renderPos();
