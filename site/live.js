@@ -112,6 +112,17 @@
     }).catch(() => {}).finally(() => { setTimeout(() => { more.busy = false; }, 250); });
   };
 
+  // ---- 15 分鐘 K 線（算日內／前日高低和各盤高低用）：每個幣一次請求，之後每 90 秒更新 ----
+  const Q15 = {};
+  window.RADAR_15m = (c) => {
+    const q = Q15[c] || (Q15[c] = { rows: null, at: 0, busy: false });
+    if (!q.busy && Date.now() - q.at > 90000 && !document.hidden) {
+      q.busy = true; q.at = Date.now();
+      api(`market/candles?instId=${inst(c)}&bar=15m&limit=300`).then((d) => { q.rows = d.slice().reverse().map((a) => ({ t: +a[0], h: +a[2], l: +a[3] })); q.rows.at = q.at; if (R.S.coin === c && R.CH.redraw && !(R.CH.busy && R.CH.busy())) R.CH.redraw(); }).catch(() => { q.at = Date.now() - 75000; }).finally(() => { q.busy = false; });
+    }
+    return q.rows;
+  };
+
   // ---- 全部幣的現價、24h 漲跌：一次請求拿全部，看清單時 15 秒、其他時候 60 秒更新 ----
   let lastTk = 0;
   const tickers = () => {

@@ -30,7 +30,7 @@
   const store = { get(k, d) { try { const v = localStorage.getItem('radar.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('radar.' + k, JSON.stringify(v)); } catch {} } };
   const S = { coin: store.get('coin', 'BTC'), tf: store.get('tf', '1h'), layer: 0, zt: null,
-    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set(store.get('fav', [])) };
+    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', true) !== false, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, strip: [0, 1, 2].includes(store.get('strip', 1)) ? store.get('strip', 1) : 1, mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set(store.get('fav', [])) };
   const D = {};
   const mapCoins = new Set();
   const coinIx = new Map(); const coinOf = (s) => coinIx.get(s);
@@ -66,7 +66,7 @@
     if (LIVE && !D.candles) D.candles = [];
     route();
     const [candles, heat, liqreal, lsr] = await Promise.all(['candles', 'heat', 'liqreal', 'lsr'].map((x) => (LIVE && x === 'candles' ? D.candles : csv(x).catch(() => []))));
-    Object.assign(D, { candles, heat, liqreal, lsr });
+    Object.assign(D, LIVE ? { heat, liqreal, lsr } : { candles, heat, liqreal, lsr });   // live candles may have arrived while these files were loading: never put the old list back
     drawChart();
   };
 
@@ -149,18 +149,13 @@
   $('pk-x').addEventListener('click', () => { $('picker').hidden = true; const o = $('pick-open'); if (o) o.setAttribute('aria-expanded', 'false'); });
 
   // ---------- chart tab ----------
-  // 24h change next to the coin name: same row as the coin chips, so the two never disagree (live.js calls this after each ticker update)
-  const headChg = () => {
-    const r = coinOf(S.coin) || D.liqsheet.find((x) => x.symbol === S.coin); if (!r) return;
-    const e = $('c-chg'); e.textContent = '24h ' + pct(100 * n(r.chg24)); e.className = 'pill ' + ud(n(r.chg24));
-  };
   const renderCoinHead = () => {
     const r = D.liqsheet.find((x) => x.symbol === S.coin), c7 = coinOf(S.coin);
     const w7 = $('c-r7'); w7.hidden = !c7 || c7.r7 === '' || !isFinite(n(c7.r7)); if (!w7.hidden) { w7.textContent = '7 日 ' + pct(100 * n(c7.r7)); w7.className = 'pill ' + ud(n(c7.r7)); }
     if (!r) {
       if (!c7) return;
       $('c-name').textContent = c7.symbol; $('c-px').textContent = fp(n(c7.price));
-      headChg();
+      const g = $('c-chg'); g.textContent = '24h ' + pct(100 * n(c7.chg24)); g.className = 'pill ' + ud(n(c7.chg24));
       $('c-oi').textContent = '24h 成交 ' + money(1e6 * n(c7.vol24_m)); $('c-kpis').replaceChildren();
       const hh = D.hot.find((x) => x.symbol === S.coin), pn = el('div', 'panel'); pn.style.marginTop = '16px';
       if (hh && hh.reasons) pn.append(tagList(hh.reasons), advBox(hh.reasons)); else pn.append(el('p', 'hint', '這個幣沒有異常訊號。'));
@@ -169,7 +164,7 @@
     }
     $('c-name').textContent = r.symbol;
     $('c-px').textContent = fp(n(r.price));
-    headChg();
+    const c = $('c-chg'); c.textContent = '24h ' + pct(100 * n(r.chg24)); c.className = 'pill ' + ud(n(r.chg24));
     const o = $('c-oi'); o.textContent = 'OI ' + money(1e6 * n(r.oi_m)) + '（24h ' + pct(100 * n(r.oi24)) + '）'; o.className = 'pill';
     const k = $('c-kpis'); k.replaceChildren();
     const kpi = (lab, val, cls, sub) => { const d = el('div', 'kpi ' + (cls || '')); d.append(el('small', null, lab), el('b', val.length > 9 ? 'sm' : null, val)); if (sub) d.append(el('small', null, sub)); k.appendChild(d); };
@@ -190,12 +185,45 @@
   document.querySelectorAll('[data-live]').forEach((x) => { x.hidden = !LIVE; });
   press($('seg-tf'), 'tf', S.tf);
   $('seg-tf').addEventListener('click', (e) => { const b = e.target.closest('button[data-tf]'); if (!b) return; S.tf = b.dataset.tf; store.set('tf', S.tf); press($('seg-tf'), 'tf', S.tf); drawChart(); });
-  $('layer-sel').addEventListener('change', (e) => { S.layer = +e.target.value; drawChart(); });
-  const showPress = () => { $('seg-show').querySelector('[data-show=heat]').setAttribute('aria-pressed', S.heatOn ? 'true' : 'false'); $('seg-show').querySelector('[data-show=dots]').setAttribute('aria-pressed', S.dots ? 'true' : 'false'); };
-  showPress();
-  $('seg-show').addEventListener('click', (e) => { const b = e.target.closest('button[data-show]'); if (!b) return;
-    if (b.dataset.show === 'heat') { S.heatOn = !S.heatOn; store.set('heat', S.heatOn); } else { S.dots = !S.dots; store.set('dots', S.dots); }
-    showPress(); drawChart(); });
+  // ---------- layers panel: everything that can be shown on the chart, and templates ----------
+  const popClose = () => { $('lay').hidden = true; $('lay-btn').setAttribute('aria-expanded', 'false'); $('dr-more').classList.remove('open'); $('dr-more-b').setAttribute('aria-expanded', 'false'); };
+  // open a panel next to its button, on the side with more room
+  const place = (pop, btn) => {
+    const P = document.querySelector('.chartpanel').getBoundingClientRect(), B = btn.getBoundingClientRect(), y = pop.style; y.top = y.bottom = y.left = y.right = y.maxHeight = '';
+    const full = document.body.classList.contains('chartfull'), below = P.bottom - B.bottom - 16, above = B.top - P.top - 16;
+    if (full && window.innerWidth > window.innerHeight && btn.id === 'dr-more-b') { y.left = B.right - P.left + 8 + 'px'; y.bottom = '8px'; y.maxHeight = P.height - 60 + 'px'; return; }
+    if (below >= 300 || below >= above) { y.top = B.bottom - P.top + 8 + 'px'; if (full) y.maxHeight = below + 'px'; } else { y.bottom = P.bottom - B.top + 8 + 'px'; if (full) y.maxHeight = above + 'px'; }
+  };
+  const LAY = { heat: 'heatOn', dots: 'dots', ls: 'lsOn', ema: 'ema', hl: 'hl', sess: 'sess', lvl: 'lvl', slv: 'slv' };
+  const T0 = { heat: false, dots: false, ls: false, ema: false, hl: false, sess: false, lvl: false, slv: false, strip: 0, layer: 0 };
+  const PRE = [['預設', { ...T0, heat: true, ls: true, hl: true, sess: true, lvl: true, strip: 1 }], ['乾淨', T0], ['看盤別', { ...T0, sess: true, lvl: true, slv: true }],
+    ['看強平', { ...T0, heat: true, dots: true, ls: true, hl: true, strip: 2 }], ['看趨勢', { ...T0, ema: true, hl: true, lvl: true }]];
+  const nowTpl = () => { const o = { strip: S.strip, layer: S.layer }; Object.keys(LAY).forEach((k) => { o[k] = S[LAY[k]]; }); return o; };
+  // saved templates are checked every time they are read (they can come from an imported backup)
+  const tplOk = (v) => { const o = v && typeof v === 'object' ? v : {}, r = { strip: [0, 1, 2].includes(o.strip) ? o.strip : 1, layer: [0, 1, 8, 24].includes(o.layer) ? o.layer : 0 }; Object.keys(LAY).forEach((k) => { r[k] = o[k] === true; }); if (TFMS[o.tf]) r.tf = o.tf;
+    const c = {}, y = {}; Object.keys(TCOL).forEach((k) => { if (o.col && isCol(o.col[k])) c[k] = o.col[k].toLowerCase(); }); STYLED.forEach((k) => { if (o.sty && o.sty[k]) y[k] = okSty(o.sty[k]); }); r.col = c; r.sty = y; return r; };
+  const tpls = () => { const a = store.get('tpl', []); return (Array.isArray(a) ? a : []).filter((x) => x && typeof x.n === 'string' && x.n.trim()).slice(0, 12).map((x) => ({ n: x.n.trim().slice(0, 12), v: tplOk(x.v) })); };
+  const same = (v) => { const q = nowTpl(); return Object.keys(q).every((k) => q[k] === v[k]) && (!v.tf || v.tf === S.tf); };
+  const layUI = () => {
+    $('seg-show').querySelectorAll('[data-show]').forEach((b) => b.setAttribute('aria-pressed', S[LAY[b.dataset.show]] ? 'true' : 'false'));
+    $('strip-seg').querySelectorAll('[data-strip]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.strip === S.strip ? 'true' : 'false')); $('layer-sel').value = String(S.layer);
+    const box = $('tpls'); box.replaceChildren(); let hit = false;
+    const chip = (n, v, own) => { const w = el('span', 'tpl'), b = el('button', null, n), on = !hit && same(v); hit = hit || on; b.type = 'button'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.addEventListener('click', () => useTpl(v)); w.append(b);
+      if (own != null) { const x = el('button', 'x', '✕'); x.type = 'button'; x.setAttribute('aria-label', '刪除範本 ' + n); x.addEventListener('click', () => { if (!confirm('刪除範本「' + n + '」？')) return; const a = tpls(); a.splice(own, 1); store.set('tpl', a); layUI(); }); w.append(x); } box.append(w); };
+    PRE.forEach(([n, v]) => chip(n, v)); tpls().forEach((t, i) => chip(t.n, t.v, i));
+  };
+  const saveLay = () => { Object.keys(LAY).forEach((k) => store.set(k, S[LAY[k]])); store.set('strip', S.strip); };
+  const useTpl = (v) => { Object.keys(LAY).forEach((k) => { S[LAY[k]] = v[k]; }); S.strip = v.strip; S.layer = v.layer; if (v.tf) { S.tf = v.tf; store.set('tf', S.tf); press($('seg-tf'), 'tf', S.tf); }
+    if (v.col && Object.keys(v.col).length) { Object.assign(TCOL, v.col); store.set('toolColor', TCOL); } if (v.sty && Object.keys(v.sty).length) { Object.assign(TSTY, v.sty); store.set('toolStyle', TSTY); } saveLay(); drUI(); layUI(); drawChart(); };
+  $('lay-btn').addEventListener('click', () => { const on = $('lay').hidden; popClose(); $('dr-pal').hidden = true; if (on) { layUI(); $('lay-msg').textContent = ''; $('lay').hidden = false; $('lay-btn').setAttribute('aria-expanded', 'true'); place($('lay'), $('lay-btn')); } });
+  $('lay-x').addEventListener('click', popClose);
+  $('layer-sel').addEventListener('change', (e) => { S.layer = +e.target.value; layUI(); drawChart(); });
+  $('seg-show').addEventListener('click', (e) => { const b = e.target.closest('button[data-show]'); if (!b) return; const k = LAY[b.dataset.show]; S[k] = !S[k]; saveLay(); layUI(); drawChart(); });
+  $('strip-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-strip]'); if (!b) return; S.strip = +b.dataset.strip; saveLay(); layUI(); drawChart(); });
+  $('tpl-form').addEventListener('submit', (e) => { e.preventDefault(); const n = $('tpl-n').value.trim().slice(0, 12), a = tpls(), i = a.findIndex((x) => x.n === n); if (!n) { $('lay-msg').textContent = '先幫範本取個名字。'; $('tpl-n').focus(); return; }
+    if (PRE.some(([q]) => q === n)) { $('lay-msg').textContent = '「' + n + '」是內建的名字，換一個。'; return; } if (i < 0 && a.length >= 12) { $('lay-msg').textContent = '最多存 12 個，先刪掉一個。'; return; }
+    const v = { ...nowTpl(), tf: S.tf, col: { ...TCOL }, sty: JSON.parse(JSON.stringify(TSTY)) }; if (i >= 0) a[i].v = v; else a.push({ n, v }); store.set('tpl', a); $('tpl-n').value = ''; $('tpl-n').blur(); layUI(); $('lay-msg').textContent = (i >= 0 ? '已更新' : '已存成') + '「' + n + '」。'; });
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#lay,#lay-btn,#dr-more,#dr-more-b')) popClose(); }, true);
   // view state (kept while coin+tf stay the same): time window [a,b], price range when not auto-fit
   const VW = { key: null, a: 0, b: 0, auto: true, lo: 0, hi: 0 };
   const autoBtn = () => { const b = $('z-auto'); if (b) b.setAttribute('aria-pressed', VW.auto ? 'true' : 'false'); };
@@ -208,13 +236,17 @@
   $('z-reset').addEventListener('click', () => { if (!CH.def) return; VW.a = CH.def[0]; VW.b = CH.def[1]; VW.auto = true; autoBtn(); CH.redraw(); });
   // full screen: the style sheet lays everything out; the chart gets all the room that is left
   let fullY = 0;
-  const fitFull = () => { $('kc').style.height = document.body.classList.contains('chartfull') ? '100%' : ''; };
+  const fitFull = () => { $('kc').style.height = document.body.classList.contains('chartfull') ? '100%' : '';
+    // iPhone home-screen app: the page is reported one status bar shorter than the screen, which left an empty band at the bottom
+    const land = window.innerWidth > window.innerHeight, scr = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height), gap = scr - window.innerHeight;
+    document.querySelector('.chartpanel').style.height = document.body.classList.contains('chartfull') && navigator.standalone === true && gap >= 18 && gap <= 80 ? scr + 'px' : ''; };
+  window.addEventListener('resize', () => { if (document.body.classList.contains('chartfull')) fitFull(); });
   let fullAuto = false;   // true when turning the phone sideways opened it, so turning back closes it
   const isFull = () => document.body.classList.contains('chartfull');
   const setFull = (on, auto) => {
     if (on === isFull()) return;
     if (on) fullY = window.scrollY; fullAuto = !!(on && auto);
-    document.body.classList.toggle('chartfull', on); document.documentElement.classList.toggle('chartfull', on); document.body.classList.remove('fullpos');
+    document.body.classList.toggle('chartfull', on); document.documentElement.classList.toggle('chartfull', on); document.body.classList.remove('fullpos'); popClose();
     [['z-full', '✕', '⛶'], ['z-full2', '✕ 離開', '⛶ 全螢幕']].forEach(([id, a, b]) => { const x = $(id); x.setAttribute('aria-pressed', on ? 'true' : 'false'); x.textContent = on ? a : b; x.setAttribute('aria-label', on ? '離開全螢幕' : '全螢幕'); });
     // hide the browser's own bars too, where the browser allows it (Android, computers; iPhone needs the home-screen app)
     const de = document.documentElement;
@@ -240,8 +272,14 @@
   const isCol = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
   // every tool remembers its own colour; the icon in the toolbar shows it
   const TCOL = { h: '#cfa95c', trend: '#38bdf8', ray: '#2dd4bf', rect: '#a78bfa', fib: '#f2994a', vp: '#4a90e2', long: '#4fc28b', short: '#e5534b' };
+  const TDEF = { ...TCOL };
   { const s = store.get('toolColor', null) || {}; Object.keys(TCOL).forEach((k) => { if (isCol(s[k])) TCOL[k] = s[k].toLowerCase(); }); }
+  // default thickness and dash of every line tool
+  const TSTY = {}; const okSty = (o) => ({ w: [1, 2, 3, 4].includes(o && o.w) ? o.w : 2, ds: !!(o && o.ds) }); const STYLED = ['h', 'trend', 'ray', 'rect'];
+  { const s = store.get('toolStyle', null) || {}; STYLED.forEach((k) => { TSTY[k] = okSty(s[k]); }); }
   const DR = { tool: null, sel: null, list: [], coin: null, pend: null, color: isCol(store.get('drawColor', '')) ? store.get('drawColor', '') : DCOL[0] };
+  // dark or white text, whichever is easier to read on that colour
+  const inkOn = (c) => { if (!isCol(c)) return 'var(--bg)'; const v = [1, 3, 5].map((i) => { const x = parseInt(c.slice(i, i + 2), 16) / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] > 0.22 ? '#121214' : '#ffffff'; };
   const colOf = (d) => (isCol(d.c) ? d.c : DR.color);
   const curCol = () => { const cs = DR.list.find((d) => d.id === DR.sel); return cs ? colOf(cs) : DR.tool ? TCOL[DR.tool] : DR.color; };
   const setCol = (c) => {
@@ -252,12 +290,15 @@
     else { DR.color = c; store.set('drawColor', c); Object.keys(TCOL).forEach((k) => { if (k !== 'long' && k !== 'short') TCOL[k] = c; }); store.set('toolColor', TCOL); }
     drUI(); if (CH.redraw) CH.redraw();
   };
+  // style buttons: change the selected line, or the default of the current tool, or of every line tool
+  const styOf = () => { const cs = DR.list.find((d) => d.id === DR.sel); return cs ? (STYLED.includes(cs.type) ? okSty(cs) : null) : DR.tool ? TSTY[DR.tool] || null : TSTY.trend; };
+  const setSty = (o) => { const cs = DR.list.find((d) => d.id === DR.sel); if (cs) { Object.assign(cs, o); drSave(); } else { (DR.tool ? [DR.tool] : STYLED).forEach((k) => { if (TSTY[k]) Object.assign(TSTY[k], o); }); store.set('toolStyle', TSTY); } drUI(); if (CH.redraw) CH.redraw(); };
   const isPos = (d) => !!d && (d.type === 'long' || d.type === 'short');
   const TYPES = ['h', 'trend', 'ray', 'rect', 'fib', 'vp', 'long', 'short'];
   const num = (v) => typeof v === 'number' && isFinite(v);
   // only known shapes with real numbers are accepted (stored or imported data)
   const clean = (v) => (Array.isArray(v) ? v : []).filter((d) => d && TYPES.includes(d.type) && num(d.p1) && (d.type === 'h' || (num(d.t1) && num(d.t2) && (isPos(d) ? num(d.tp) && num(d.sl) : num(d.p2)))))
-    .map((d) => { const o = { id: String(d.id || Math.random().toString(36).slice(2)).slice(0, 24), type: d.type, p1: d.p1 }; ['t1', 't2', 'p2', 'tp', 'sl'].forEach((k) => { if (num(d[k])) o[k] = d[k]; }); if (isCol(d.c)) o.c = d.c; return o; }).slice(-200);
+    .map((d) => { const o = { id: String(d.id || Math.random().toString(36).slice(2)).slice(0, 24), type: d.type, p1: d.p1 }; ['t1', 't2', 'p2', 'tp', 'sl'].forEach((k) => { if (num(d[k])) o[k] = d[k]; }); if (isCol(d.c)) o.c = d.c; if (STYLED.includes(d.type)) Object.assign(o, okSty(d)); return o; }).slice(-200);
   const UN = { st: [], i: 0 };   // undo / redo history of the current coin
   const drLoad = (c) => { if (DR.coin === c) return; DR.coin = c; DR.sel = null; DR.pend = null; DR.list = clean(store.get('draw.' + c, [])); UN.st = [JSON.stringify(DR.list)]; UN.i = 0; };
   const drSave = () => { DR.list = DR.list.slice(-200); store.set('draw.' + DR.coin, DR.list); const j = JSON.stringify(DR.list); if (j === UN.st[UN.i]) return; UN.st = UN.st.slice(0, UN.i + 1).concat(j).slice(-60); UN.i = UN.st.length - 1; };
@@ -273,19 +314,23 @@
     $('pal-for').textContent = cs ? '改選取的圖形' : DR.tool ? '這個工具的顏色' : '全部畫線工具的顏色';
     document.querySelectorAll('#drawbar [data-tool]').forEach((b) => b.style.setProperty('--tc', TCOL[b.dataset.tool]));
     const tip = { h: '點一下要畫線的價位', trend: '按住拖曳，或點起點再點終點', rect: '按住拖曳對角，或點兩個角', ray: '按住拖曳，或點兩個點（會往右延伸）', fib: '從波段起點拖到終點', long: '點一下要進場做多的價位', short: '點一下要進場做空的價位', vp: '按住左右拖曳選時間範圍，或點起點再點終點' };
-    $('dr-ls').setAttribute('aria-pressed', S.lsOn ? 'true' : 'false');
+    $('dr-more-b').setAttribute('aria-pressed', DR.tool && $('dr-more').querySelector(`[data-tool="${DR.tool}"]`) ? 'true' : 'false');
+    const st = styOf(); $('pal-sty').hidden = !st; if (st) $('pal-sty').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.w ? +b.dataset.w === st.w : (b.dataset.ds === '1') === st.ds) ? 'true' : 'false'));
     $('drhint').textContent = DR.pend ? '再點一下終點' : DR.tool ? tip[DR.tool] : '';
     $('kc').classList.toggle('drawing', !!DR.tool);
   };
   DCOL.forEach((c) => { const b = el('button'); b.type = 'button'; b.dataset.c = c; b.setAttribute('aria-label', '顏色 ' + c); b.style.setProperty('--sw', c); $('pal-sw').append(b); });
-  $('dr-pal').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) { setCol(b.dataset.c); $('dr-pal').hidden = true; } else if (e.target.closest('#pal-x')) $('dr-pal').hidden = true; });
+  $('dr-pal').addEventListener('click', (e) => { const y = e.target.closest('#pal-sty button'); if (y) { setSty(y.dataset.w ? { w: +y.dataset.w } : { ds: y.dataset.ds === '1' }); return; }
+    if (e.target.closest('#pal-def')) { const cs = DR.list.find((d) => d.id === DR.sel); if (cs) { cs.c = TDEF[cs.type]; Object.assign(cs, STYLED.includes(cs.type) ? okSty() : {}); drSave(); } else { (DR.tool ? [DR.tool] : Object.keys(TCOL)).forEach((k) => { TCOL[k] = TDEF[k]; if (TSTY[k]) TSTY[k] = okSty(); }); DR.color = DCOL[0]; store.set('drawColor', DR.color); store.set('toolColor', TCOL); store.set('toolStyle', TSTY); } drUI(); if (CH.redraw) CH.redraw(); return; }
+    const b = e.target.closest('[data-c]'); if (b) { setCol(b.dataset.c); $('dr-pal').hidden = true; } else if (e.target.closest('#pal-x')) $('dr-pal').hidden = true; });
   $('dr-own').addEventListener('input', (e) => setCol(e.target.value));
   $('drawbar').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'dr-more-b') { const m = $('dr-more'), on = !m.classList.contains('open'); popClose(); if (on) { m.classList.add('open'); place(m, b); } b.setAttribute('aria-expanded', on ? 'true' : 'false'); return; }
+    if (b.closest('#dr-more') && !/^dr-(mag|redo)$/.test(b.id)) popClose();
     if (b.id === 'dr-col') { $('dr-pal').hidden = !$('dr-pal').hidden; return; }
     if (b.id === 'dr-undo' || b.id === 'dr-redo') { undo(b.id === 'dr-undo' ? -1 : 1); return; }
     if (b.id === 'dr-mag') { S.mag = !S.mag; store.set('mag', S.mag); drUI(); return; }
-    if (b.id === 'dr-ls') { S.lsOn = !S.lsOn; store.set('ls', S.lsOn); drUI(); drawChart(); return; }
     if (b.dataset.tool) { DR.tool = DR.tool === b.dataset.tool ? null : b.dataset.tool; DR.pend = null; DR.sel = null; }
     else if (b.id === 'dr-del' && DR.sel) { DR.list = DR.list.filter((d) => d.id !== DR.sel); DR.sel = null; drSave(); }
     else if (b.id === 'dr-clear' && DR.list.length && confirm('清除 ' + DR.coin + ' 的全部畫線？')) { DR.list = []; DR.sel = null; drSave(); }
@@ -351,7 +396,7 @@
     e.target.blur(); renderPos(); if (CH.redraw) CH.redraw(); }));
 
   // ---------- backup: move favourites, drawings and settings to another device or address ----------
-  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|ls|heat|dots|mag)$/;
+  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|sess|lvl|slv|strip|tpl)$/;
   $('bk-out').addEventListener('click', () => {
     const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (KEEP.test(k)) o[k] = localStorage.getItem(k); }
     const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'radar', v: 1, data: o })], { type: 'application/json' })); a.download = 'radar-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -369,7 +414,30 @@
     } catch (_) { $('bk-msg').textContent = '這不是 Radar 的備份檔，沒有匯入。'; }
   });
 
-  let lastW = 0, lastH = 0;
+  // ---------- trading sessions and day highs / lows ----------
+  // New York clock: summer time runs from the 2nd Sunday of March to the 1st Sunday of November
+  const nyOff = (t) => { const y = new Date(t).getUTCFullYear(), sun = (m, n) => { const d = new Date(Date.UTC(y, m, 1)); return Date.UTC(y, m, 1 + (7 - d.getUTCDay()) % 7 + 7 * (n - 1)); }; return t >= sun(2, 2) + 7 * 36e5 && t < sun(10, 1) + 6 * 36e5 ? -4 : -5; };
+  const DAY = 864e5, SES = [['亞洲', '#e3b341'], ['倫敦', '#58a6e8'], ['紐約', '#4fc28b'], ['午盤', '#a78bfa']];
+  // sessions of the UTC day that starts at D (weekdays only): Asia 08-10 Taipei; London 02-05, New York 07-10, afternoon 13:30-16 New York time
+  const sesOf = (D) => { const w = new Date(D).getUTCDay(); if (!w || w === 6) return []; const o = nyOff(D + 12 * 36e5); return [[0, 2], [2 - o, 5 - o], [7 - o, 10 - o], [13.5 - o, 16 - o]].map(([a, b], i) => ({ i, a: D + a * 36e5, b: D + b * 36e5 })); };
+  // highest / lowest price of today and yesterday (day starts 00:00 UTC = 08:00 Taipei) and of the latest four sessions, from 15-minute candles
+  const levels = (rows, px, now) => {
+    const D = Math.floor(now / DAY) * DAY, out = { day: [], ses: [] }, Q = 9e5;
+    const hi = (a, b) => { let H = null, L = null; for (const r of rows) if (r.t >= a && r.t < b) { if (!H || r.h > H.p) H = { p: r.h, t: r.t }; if (!L || r.l < L.p) L = { p: r.l, t: r.t }; } return H && [H, L]; };
+    const full = (a, b) => rows.length && rows[0].t <= a && rows[rows.length - 1].t >= Math.min(b, now) - 2 * Q;
+    const y = full(D - DAY, D) && hi(D - DAY, D), d = full(D, now) && hi(D, now + Q);
+    if (y) out.day.push({ n: 'PDH', day: 1, c: '#e8913a', ...y[0] }, { n: 'PDL', day: 1, c: '#e8913a', ...y[1] });
+    if (d) { if (px > d[0].p) d[0] = { p: px, t: now }; if (px > 0 && px < d[1].p) d[1] = { p: px, t: now }; out.day.push({ n: '日高', day: 1, c: '#a9b8cc', ...d[0] }, { n: '日低', day: 1, c: '#a9b8cc', ...d[1] }); }
+    const last = {}; for (let k = 4; k >= 0; k--) for (const q of sesOf(D - k * DAY)) if (q.a <= now) last[q.i] = q;
+    for (const q of Object.values(last)) { const z = full(q.a, q.b) && hi(q.a, q.b); if (!z) continue;
+      z.forEach((e, lo) => { const hit = rows.find((r) => r.t >= q.b && (lo ? r.l < e.p : r.h > e.p)); out.ses.push({ n: SES[q.i][0] + (lo ? '低' : '高'), c: SES[q.i][1], p: e.p, t: e.t, end: hit ? hit.t + Q : null }); }); }
+    return out;
+  };
+
+  let lastW = 0, lastH = 0, CV = [];
+  // back from another app: iOS may have thrown the canvas picture away, so start with fresh ones
+  const wake = () => { if (document.hidden) return; CV.forEach((c) => { c.width = c.height = 0; }); CV = []; if (D.candles && $('chart-tab').classList.contains('on')) drawChart(); };
+  document.addEventListener('visibilitychange', wake); window.addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
   // Chart, trading-terminal style: time-only zoom with auto-fit price axis, OHLC legend top-left,
   // volume pane at the bottom, crosshair with price and time labels, liquidation map to the right.
   const drawChart = () => {
@@ -384,12 +452,12 @@
     const bins = D.liqmap.filter((r) => r.sym === coin).map((r) => ({ p: n(r.price), l: n(lay ? r['long_new' + lay] : r.long) || 0, s: n(lay ? r['short_new' + lay] : r.short) || 0, L: n(r.long) || 0, S: n(r.short) || 0 })).sort((a, b) => a.p - b.p);
     const cd = D.candles.filter((r) => r.sym === coin && r.tf === tf).map((r) => ({ t: n(r.t), o: n(r.o), h: n(r.h), l: n(r.l), c: n(r.c), v: n(r.usd), live: r.live === '1' })).sort((a, b) => a.t - b.t);
     if (!info || !cd.length) { box.appendChild(el('p', 'empty', LIVE && !CH.fail ? 'K 線載入中…' : '這個幣在這個時區抓不到 K 線資料。')); ov.textContent = ''; return; }
-    const heat = S.heatOn ? D.heat.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), l: n(r.long), s: n(r.short) })) : [];
-    const real = S.dots ? D.liqreal.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), side: r.side, u: n(r.usd) })) : [];
+    const heat = S.heatOn && D.heat ? D.heat.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), l: n(r.long), s: n(r.short) })) : [];
+    const real = S.dots && D.liqreal ? D.liqreal.filter((r) => r.sym === coin).map((r) => ({ t: n(r.t), p: n(r.price), side: r.side, u: n(r.usd) })) : [];
     let px = LIVE ? cd[cd.length - 1].c : n(info.price); const bar = TFMS[tf];
     const W = box.clientWidth || 360, H = box.clientHeight || 420; lastW = W; lastH = H;
     const phone = W < 520, compact = W < 640 || H < 360;   // compact: short legend
-    const mw = bins.length ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : 0, ax = phone ? 54 : 64, cw = W - mw - ax, mt = H < 360 ? 28 : 40, mb = 22;
+    const mw = !bins.length || !S.strip ? 0 : S.strip === 2 ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : Math.max(28, Math.round(W * (phone ? 0.08 : 0.07))), ax = phone ? 54 : 64, cw = W - mw - ax, mt = (H < 360 ? 28 : 40) + (S.ema ? 15 : 0), sH = S.sess && bar <= 36e5 ? 14 : 0, mb = 22 + sH;
     const lsPer = tf === '1m' || tf === '5m' || tf === '15m' ? '5m' : '1H';
     const lsr = S.lsOn && D.lsr ? D.lsr.filter((r) => r.sym === coin && r.period === lsPer).map((r) => ({ t: n(r.t), a: n(r.acct), p: n(r.top_pos) })).sort((a, b) => a.t - b.t) : [];
     const lsH = lsr.length ? Math.round((H - mt - mb) * 0.17) : 0;
@@ -402,7 +470,8 @@
     const key = coin + '|' + tf;
     if (VW.key !== key) { VW.key = key; VW.a = def[0]; VW.b = def[1]; VW.auto = true; }
     else if (VW.cw && VW.cw !== cw) VW.a = VW.b - (VW.b - VW.a) * cw / VW.cw;   // wider chart = more candles, not fatter candles
-    VW.cw = cw;
+    else if (VW.end && VW.b >= VW.end && lastT > VW.end) { VW.a += lastT - VW.end; VW.b += lastT - VW.end; }
+    VW.cw = cw; VW.end = lastT;
     CH.def = def; CH.last = lastT;
     const minSpan = bar * 12;
     const okSpan = (sp) => Math.max(minSpan, Math.min(bar * 1200, Math.max(def[1] - def[0], (lastT - cd[0].t) * 1.3), sp));
@@ -420,8 +489,9 @@
     // Layers, back to front: canvas (grid, heat) → svg (volume profile) → canvas (candles, volume, map) → svg (axes, drawings, crosshair).
     // Everything with many pieces is painted on canvas; only what is on screen is painted, at most once per frame.
     const dpr = Math.min(3, window.devicePixelRatio || 1);
-    const layer = () => { const c = document.createElement('canvas'); c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.setAttribute('aria-hidden', 'true'); box.appendChild(c); return c.getContext('2d'); };
-    const gA = layer(), svgB = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'back').attr('aria-hidden', 'true'), gB = layer();
+    // the same two canvases are used again and again: iPhones only allow a limited total, and past it a new canvas stays blank
+    const layer = (i) => { let c = CV[i]; if (!c) { c = CV[i] = document.createElement('canvas'); c.setAttribute('aria-hidden', 'true'); } const w = Math.round(W * dpr), h = Math.round(H * dpr); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } box.appendChild(c); return c.getContext('2d'); };
+    const gA = layer(0), svgB = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'back').attr('aria-hidden', 'true'), gB = layer(1);
     let COL = {};
     const colors = () => { const q = el('i'); q.style.display = 'none'; box.appendChild(q); const get = (v) => { q.style.color = `var(${v})`; return getComputedStyle(q).color; };
       COL = { up: get('--up'), dn: get('--dn'), edge: get('--edge'), panel: get('--panel') }; q.remove(); };
@@ -431,12 +501,14 @@
     const defs = svg.append('defs');
     defs.append('clipPath').attr('id', uid + 'p').append('rect').attr('width', cw).attr('height', pBot);
     defs.append('clipPath').attr('id', uid + 'v').append('rect').attr('y', pBot).attr('width', cw).attr('height', H - mb - pBot);
+    defs.append('clipPath').attr('id', uid + 's').append('rect').attr('y', H - mb).attr('width', cw).attr('height', sH + 1);
     svg.append('rect').attr('width', W).attr('height', H).style('fill', 'transparent');
     const gLs = svg.append('g');
     const gVp = svgB.append('g').attr('clip-path', `url(#${uid}p)`);   // volume profile bars sit behind the candles
     const gDraw = svg.append('g').attr('clip-path', `url(#${uid}p)`);
     const gAxY = svg.append('g').attr('class', 'axy');
-    const gAxX = svg.append('g').attr('transform', `translate(0,${H - mb})`);
+    const gAxX = svg.append('g').attr('transform', `translate(0,${H - mb + sH})`);
+    const gSes = svg.append('g').attr('clip-path', `url(#${uid}s)`);
     svg.append('line').attr('x1', 0).attr('x2', cw).attr('y1', pBot + 3).attr('y2', pBot + 3).attr('class', 'sep');
     if (lsH) svg.append('line').attr('x1', 0).attr('x2', cw).attr('y1', lsBot + 4).attr('y2', lsBot + 4).attr('class', 'sep');
     const lsLab = lsH ? svg.append('text').attr('x', 6).attr('y', pBot + 16).attr('class', 'lslab') : null;
@@ -450,8 +522,8 @@
     pl.append('rect').attr('x', cw + 1).attr('width', ax - 2).attr('height', 18).attr('rx', 3).attr('class', 'crbg');
     const plt = pl.append('text').attr('x', cw + ax / 2).attr('y', 13).attr('text-anchor', 'middle').attr('class', 'crtx');
     const tlg = gX.append('g');
-    tlg.append('rect').attr('x', -56).attr('y', H - mb + 2).attr('width', 112).attr('height', 18).attr('rx', 3).attr('class', 'crbg');
-    const tlt = tlg.append('text').attr('y', H - mb + 15).attr('text-anchor', 'middle').attr('class', 'crtx');
+    tlg.append('rect').attr('x', -56).attr('y', H - mb + sH + 2).attr('width', 112).attr('height', 18).attr('rx', 3).attr('class', 'crbg');
+    const tlt = tlg.append('text').attr('y', H - mb + sH + 15).attr('text-anchor', 'middle').attr('class', 'crtx');
     const hmax = d3.max(heat, (d) => Math.max(d.l, d.s)) || 1;
     const heatK = heat.filter((d) => Math.max(d.l, d.s) >= hmax * 0.15);
     const rmax = d3.max(real, (d) => d.u) || 1;
@@ -460,6 +532,9 @@
     const ixAt = d3.bisector((d) => d.t).left;
     const sync = () => { clampV(); zx.domain([VW.a, VW.b]); zy.domain([VW.lo, VW.hi]); };
     let ease = false;   // while the chart is being moved, the price scale glides to its new range instead of jumping
+    // exponential moving averages, only shown once enough candles are loaded
+    const EMA = [[20, '#f2c94c'], [50, '#38bdf8'], [200, '#e8913a']], EC = {};
+    const emaOf = (q) => { const L = cd[cd.length - 1], k = cd.length + '|' + cd[0].t + '|' + L.t + '|' + L.c; if (EC[q] && EC[q].k === k) return EC[q].m; const m = new Map(), a = 2 / (q + 1); let e = 0; cd.forEach((d, i) => { if (i < q) { e += d.c / q; if (i === q - 1) m.set(d.t, e); } else { e = d.c * a + e * (1 - a); m.set(d.t, e); } }); EC[q] = { k, m }; return m; };
     const fit = () => {
       clampV(); zx.domain([VW.a, VW.b]);
       const a = VW.a, b = VW.b;
@@ -474,6 +549,12 @@
         if (VW.auto) { VW.lo = g(VW.lo, lo, hi - lo); VW.hi = g(VW.hi, hi, hi - lo); }
         vm = g(v0, vm, vm);
       } else if (VW.auto) { VW.lo = lo; VW.hi = hi; }
+      if (!VW.auto || !isFinite(VW.lo) || !isFinite(VW.hi) || VW.hi <= VW.lo) {
+        const r = hi - lo; if (!isFinite(VW.lo) || !isFinite(VW.hi) || VW.hi <= VW.lo) { VW.lo = lo; VW.hi = hi; }
+        const m = (VW.lo + VW.hi) / 2, sp = Math.max(r * 0.05, Math.min(r * 10, VW.hi - VW.lo)); VW.lo = m - sp / 2; VW.hi = m + sp / 2;
+        const need = Math.min(sp, r) * 0.35, up = lo + need - VW.hi, dn = VW.lo - (hi - need);
+        if (up > 0) { VW.lo += up; VW.hi += up; } else if (dn > 0) { VW.lo -= dn; VW.hi -= dn; }
+      }
       zy.domain([VW.lo, VW.hi]); yv.domain([0, vm]);
       $('golast').hidden = lastT <= b;
       return more;
@@ -490,6 +571,7 @@
       clear(gA); if (two) clear(gB);
       clip(g1, 0, 0, cw, pBot, () => {
         g1.fillStyle = COL.edge; for (const v of yt) g1.fillRect(0, sn(Y(v)), cw, Math.max(px1, 1));
+        for (const q of lvShow()) { const y = Y(q.p), x1 = Math.max(0, X(q.t)), x2 = q.end ? Math.min(cw, X(q.end)) : cw; if (y < 0 || y > pBot || x2 <= x1) continue; g1.save(); g1.strokeStyle = q.c; g1.globalAlpha = q.end ? 0.4 : 0.9; g1.lineWidth = 1; g1.setLineDash(q.day ? [6, 4] : [2, 3]); g1.beginPath(); g1.moveTo(x1, sn(y)); g1.lineTo(x2, sn(y)); g1.stroke(); g1.restore(); }
         for (const d of heatK) {
           const x = X(d.t), w = Math.max(1, 36e5 / bw); if (x + w < 0 || x > cw) continue;
           const y = Y(d.p * 1.0025), h = Math.max(1, Y(d.p / 1.0025) - y); if (y > pBot || y + h < 0) continue;
@@ -505,6 +587,7 @@
       clip(g2, 0, 0, cw, pBot, () => {
         for (const up of [true, false]) { g2.fillStyle = up ? COL.up : COL.dn; g2.beginPath();
           for (const d of vis) if ((d.c >= d.o) === up && !d.live) candle(d); g2.fill(); }
+        if (S.ema) for (const [q, c] of EMA) { const e = emaOf(q); g2.beginPath(); let on = false; for (const d of vis) { const v = e.get(d.t); if (v == null) continue; const x = X(d.t + bar / 2), y = Y(v); if (on) g2.lineTo(x, y); else { g2.moveTo(x, y); on = true; } } g2.strokeStyle = c; g2.lineWidth = 1.4; g2.lineJoin = 'round'; g2.stroke(); }
         const L = vis[vis.length - 1]; if (L && L.live) { g2.globalAlpha = 0.75; g2.fillStyle = L.c >= L.o ? COL.up : COL.dn; g2.beginPath(); candle(L); g2.fill(); g2.globalAlpha = 1; }
         g2.strokeStyle = COL.panel; g2.lineWidth = 1; g2.globalAlpha = 0.75;
         for (const d of real) { const x = X(d.t + 45e4), y = Y(d.p); if (x < -8 || x > cw + 8 || y < -8 || y > pBot + 8) continue;
@@ -519,11 +602,30 @@
         const inR = bins.filter((q) => q.p >= ya && q.p <= yb), mmax = d3.max(inR, (q) => Math.max(q.l, q.s)) || 1; g2.globalAlpha = 0.85;
         for (const q of inR) { const y = Y(q.p * 1.00125); g2.fillStyle = q.l > 0 ? RED : BLUE; g2.fillRect(cw + ax + 2, y, (mw - 6) * Math.max(q.l, q.s) / mmax, Math.max(1, Y(q.p / 1.00125) - y - 0.5)); }
       });
-      CH.stats = { candles: vis.length, painted: (CH.stats ? CH.stats.painted : 0) + 1 };
+      CH.stats = { cw, candles: vis.length, painted: (CH.stats ? CH.stats.painted : 0) + 1 };
+    };
+    // time left until this candle closes
+    const left = () => { const L = cd[cd.length - 1], r = Math.floor((L.t + bar - Date.now()) / 1000); if (r < 0 || r > bar / 1000) return null; const h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60); return h ? pad(h) + ':' + pad(m) + ':' + pad(r % 60) : pad(m) + ':' + pad(r % 60); };
+    let nowH = 18; const cdT = setInterval(() => { if (!svg.node().isConnected) { clearInterval(cdT); return; } const e = gNow.select('.nowcd'), v = left(); if (!e.empty() && v) e.text(v); }, 1000);
+    let LV = { day: [], ses: [] }, lvK = '';
+    const getLv = () => {
+      if (!S.lvl && !S.slv || tf === '1d') return LV = { day: [], ses: [] };
+      const rows = window.RADAR_15m ? window.RADAR_15m(coin) : D.candles.filter((r) => r.sym === coin && r.tf === '15m').map((r) => ({ t: n(r.t), h: n(r.h), l: n(r.l) })).sort((a, b) => a.t - b.t);
+      if (!rows || !rows.length) return LV; const now = Date.now(), k = rows.length + '|' + rows[rows.length - 1].t + '|' + rows.at + '|' + px + '|' + Math.floor(now / 6e4); if (k !== lvK) { lvK = k; LV = levels(rows, px, now); } return LV;
+    };
+    const lvShow = () => [...(S.lvl ? LV.day : []), ...(S.slv ? LV.ses : [])];
+    const drawSes = () => {
+      gSes.selectAll('*').remove(); if (!sH) return;
+      for (let d = Math.floor(VW.a / DAY) * DAY - DAY; d <= VW.b; d += DAY) for (const q of sesOf(d)) {
+        const x1 = Math.max(0, zx(q.a)), x2 = Math.min(cw, zx(q.b)), w = x2 - x1; if (w < 1) continue; const [nm, c] = SES[q.i], y = H - mb + 2;
+        gSes.append('rect').attr('x', x1).attr('y', y).attr('width', Math.max(1.5, w - 1)).attr('height', 12).attr('rx', 2.5).style('fill', c).attr('class', 'sesb');
+        if (w >= 9.5) gSes.append('text').attr('x', x1 + w / 2 - 0.5).attr('y', y + 9.6).attr('text-anchor', 'middle').attr('class', 'sest').style('fill', c).text(w >= 26 ? nm : nm[0]);
+      }
     };
     const draw = () => {
       const more = fit();
       if (window.RADAR_more && VW.a < cd[0].t + (VW.b - VW.a) * 0.2) window.RADAR_more(coin, tf, cd[0].t);
+      LV = getLv();
       const [ya, yb] = zy.domain();
       const yt = zy.ticks(Math.max(5, Math.floor((pBot - mt) / 42)));
       paint(ya, yb, yt);
@@ -535,15 +637,20 @@
         const dd = new Date(+d), day = dd.toDateString(), lab = ftick(+d, tf);
         const out = prevDay === null && !lab.includes('/') && tf !== '1d' ? (dd.getMonth() + 1) + '/' + dd.getDate() + ' ' + lab : lab;
         prevDay = day; return out; }).tickSize(4));
-      gAxX.selectAll('.tick text').attr('y', 7);
+      gAxX.selectAll('.tick text').attr('y', 7); gAxX.selectAll('.tick').each(function (d) { const x = zx(d), w = this.querySelector('text').textContent.length * 3; this.style.display = x < w || x > cw + ax - w ? 'none' : ''; });
+      drawSes();
       drawLs();
       drawShapes();
       gNow.selectAll('*').remove();
       if (px >= ya && px <= yb) {
-        gNow.append('line').attr('x1', 0).attr('x2', W).attr('y1', zy(px)).attr('y2', zy(px)).attr('class', 'now');
-        gNow.append('rect').attr('x', cw + 1).attr('y', zy(px) - 9).attr('width', ax - 2).attr('height', 18).attr('rx', 3).attr('class', 'nowbg');
-        gNow.append('text').attr('x', cw + ax / 2).attr('y', zy(px) + 4).attr('text-anchor', 'middle').attr('class', 'nowtx').text(fp(px));
+        const L = cd[cd.length - 1], g = gNow.append('g').attr('class', 'nowg ' + (L.c >= L.o ? 'u' : 'd')), y = zy(px), cdn = L.live && left() != null, h = cdn ? 30 : 18;
+        g.append('line').attr('x1', 0).attr('x2', cw + ax).attr('y1', y).attr('y2', y).attr('class', 'now');
+        g.append('rect').attr('x', cw + 1).attr('y', y - 9).attr('width', ax - 2).attr('height', h).attr('rx', 4).attr('class', 'nowbg');
+        g.append('text').attr('x', cw + ax / 2).attr('y', y + 4).attr('text-anchor', 'middle').attr('class', 'nowtx').text(fp(px));
+        if (cdn) g.append('text').attr('x', cw + ax / 2).attr('y', y + 16.5).attr('text-anchor', 'middle').attr('class', 'nowcd').text(left());
+        nowH = h;
       }
+      layoutAx(px >= ya && px <= yb ? zy(px) : null);
       return more;
     };
     // one repaint per screen frame, no matter how many finger moves arrive in between
@@ -611,11 +718,53 @@
       const r = { key, lo, hi, step, up, dn, tot, poc, vaL: i, vaH: j, sum, n: ks.length };
       VPC.set(d, r); return r;
     };
-    const axLab = (p, cls, col, y0) => {
-      const y = y0 == null ? pY(p) : y0; if (!(y >= mt && y <= pBot)) return;
-      const r = gDrAx.append('rect').attr('x', cw + 1).attr('y', y - 9).attr('width', ax - 2).attr('height', 18).attr('rx', 3).attr('class', 'drbg ' + (cls || ''));
-      if (col && !/dim|va/.test(cls || '')) r.style('fill', col); else if (col && /dim/.test(cls)) r.style('fill', `color-mix(in srgb, ${col} 55%, var(--panel))`);
-      gDrAx.append('text').attr('x', cw + ax / 2).attr('y', y + 4).attr('text-anchor', 'middle').attr('class', 'drtx').text(fp(+(+p).toPrecision(6)));
+    // price tags of the drawing tools: collected first, then laid out together so none covers another
+    // rank 0 = selected shape, 1 = horizontal line / entry price, 2+ = others (dropped when there is no room nearby)
+    let axT = [], labT = [];
+    const GAP = 18;
+    const axLab = (p, col, rank) => { const y = pY(p); if (y >= mt && y <= pBot) axT.push({ y0: y, t: fp(+(+p).toPrecision(6)), col, rank }); };
+    // keep the price order, at least GAP apart, inside [lo, hi], each as close as possible to its own price
+    const spread = (it, lo, hi) => {
+      const n = it.length; if (!n) return true; if ((n - 1) * GAP > hi - lo) return false; const bl = [];
+      it.forEach((g, k) => { bl.push([g.y0 - k * GAP, 1]); while (bl.length > 1 && bl[bl.length - 2][0] / bl[bl.length - 2][1] > bl[bl.length - 1][0] / bl[bl.length - 1][1]) { const q = bl.pop(), r = bl[bl.length - 1]; r[0] += q[0]; r[1] += q[1]; } });
+      let k = 0; for (const [a, c] of bl) for (let m = 0; m < c; m++, k++) it[k].ny = Math.max(lo, Math.min(hi - (n - 1) * GAP, a / c)) + k * GAP; return true;
+    };
+    const layoutAx = (yn) => {
+      let ok = []; const pin = yn != null && yn >= mt - GAP && yn <= pBot + GAP;
+      for (const g of axT.sort((a, b) => a.rank - b.rank)) {
+        if (ok.some((q) => q.t === g.t)) continue;
+        const all = [...ok, g].sort((a, b) => a.y0 - b.y0), up = pin ? all.filter((q) => q.y0 <= yn) : all, dn = pin ? all.filter((q) => q.y0 > yn) : [];
+        if (!spread(up, mt, pin ? Math.min(pBot, yn - GAP) : pBot) || !spread(dn, pin ? Math.max(mt, yn + nowH) : mt, pBot)) continue;
+        if (all.some((q) => q.rank > 1 && Math.abs(q.ny - q.y0) > 30)) continue;
+        ok = all;
+        ok.forEach((q) => { q.y = q.ny; });
+      }
+      for (const g of ok) {
+        const full = g.rank < 2, e = gDrAx.append('g').attr('class', 'drt' + (full ? ' f' : '')).style('--c', g.col).style('--t', inkOn(g.col));
+        if (Math.abs(g.y - g.y0) > 1.5) e.append('path').attr('d', `M${cw - 7},${g.y0}L${cw + 1},${g.y}`);
+        e.append('rect').attr('x', cw + 1.5).attr('y', g.y - 8.5).attr('width', ax - 3).attr('height', 17).attr('rx', 4);
+        e.append('text').attr('x', cw + ax / 2).attr('y', g.y + 4).attr('text-anchor', 'middle').attr('class', 'drtx').text(g.t);
+      }
+      // grid numbers step aside for the tags
+      const busy = ok.map((g) => g.y); if (pin) { busy.push(yn); if (nowH > 18) busy.push(yn + 12); }
+      gAxY.selectAll('.tick').each(function (v) { const y = zy(v); this.style.display = busy.some((b) => Math.abs(b - y) < 16) ? 'none' : ''; });
+    };
+    // text written on the chart next to a shape: tries each spot in turn, and is left out if every spot is taken
+    const lab = (rank, spots, t, cl, col, clear) => labT.push({ rank, spots, t, cl, col, clear });
+    const onCandle = (r) => vis.some((d) => { const x = tX(d.t + bar / 2), w = tX(bar) - tX(0); return x + w / 2 > r[0] - 1 && x - w / 2 < r[2] + 1 && pY(d.h) < r[3] + 1 && pY(d.l) > r[1] - 1; });
+    const layoutLab = () => {
+      const used = [];
+      for (const g of labT.sort((a, b) => a.rank - b.rank)) {
+        const w = [...g.t].reduce((q, ch) => q + (ch.charCodeAt(0) > 255 ? 10.8 : /[A-Z]/.test(ch) ? 7.6 : 6.2), 0), chip = /ptg/.test(g.cl);
+        for (const [x0, y, end] of g.spots) {
+          const wide = w + (chip ? 12 : 0), x = Math.max(2, Math.min(cw - wide - 2, end ? x0 - wide : x0)), r = chip ? [x, y - 12, x + wide, y + 4] : [x, y - 10, x + wide, y + 3];
+          if (r[1] < 0 || r[3] > pBot || used.some((q) => q[0] < r[2] + 3 && q[2] > r[0] - 3 && q[1] < r[3] && q[3] > r[1]) || g.clear && onCandle(r)) continue;
+          used.push(r);
+          if (chip) { const e = gDraw.append('g').attr('class', g.cl).attr('transform', `translate(${x},${y - 12})`); e.append('rect').attr('width', wide).attr('height', 16).attr('rx', 5); e.append('text').attr('x', 6).attr('y', 11.8).attr('class', 'ptx').text(g.t); }
+          else gDraw.append('text').attr('x', x).attr('y', y).attr('class', g.cl).style('fill', g.col).text(g.t);
+          break;
+        }
+      }
     };
     // every draggable dot of a shape: id, x, y
     const handles = (d) => {
@@ -647,25 +796,21 @@
         if (x2 > x1) { const up_ = c.L ? yy < ye : yy > ye; gDraw.append('rect').attr('x', x1).attr('width', x2 - x1).attr('y', Math.max(mt, Math.min(ye, yy))).attr('height', Math.max(0, Math.abs(ye - yy))).attr('class', 'pz run ' + (up_ ? 'tp' : 'sl')); } }
       gDraw.append('line').attr('x1', xa).attr('x2', xa + w).attr('y1', ye).attr('y2', ye).attr('class', 'pe');
       // quiet one-line labels: small text on a faint chip, kept inside the box edges and the chart
-      const tx = (y, below, t, cl) => { const wide = [...t].reduce((q, ch) => q + (ch.charCodeAt(0) > 255 ? 10.5 : 5.9), 0) + 12, x0 = Math.max(2, Math.min(cw - wide - 2, xa)), y0 = below ? y + 3 : y - 19;
-        const g = gDraw.append('g').attr('class', 'ptg ' + (cl || '')).attr('transform', `translate(${x0},${y0})`);
-        g.append('rect').attr('width', wide).attr('height', 16).attr('rx', 5); g.append('text').attr('x', 6).attr('y', 11.8).attr('class', 'ptx').text(t); };
+      const tx = (y, below, t, cl, rk) => { const a = y + 15, b = y - 7; lab((sel ? 0 : 10) + rk, below ? [[xa, a], [xa, b]] : [[xa, b], [xa, a]], t, 'ptg ' + (cl || '')); };
       if (sel) {
-        tx(yt, !c.L, pct(100 * (d.tp / d.p1 - 1), 2) + '　+' + u2(Math.max(0, c.win)), 'u');
-        tx(ys, c.L, pct(100 * (d.sl / d.p1 - 1), 2) + '　−' + u2(c.loss), 'd');
-        tx(ye, !c.L, (c.L ? '多' : '空') + ' ' + c.raw.toFixed(2) + ' R');
+        tx(yt, !c.L, pct(100 * (d.tp / d.p1 - 1), 2) + '　+' + u2(Math.max(0, c.win)), 'u', 0);
+        tx(ys, c.L, pct(100 * (d.sl / d.p1 - 1), 2) + '　−' + u2(c.loss), 'd', 0);
+        tx(ye, !c.L, (c.L ? '多' : '空') + ' ' + c.raw.toFixed(2) + ' R', '', 1);
         dots(d);
-      } else tx(ye, !c.L, (c.L ? '多 ' : '空 ') + c.raw.toFixed(1) + ' R');
-      // three price tags on the axis, pushed apart when they would overlap
-      const tags = [[d.tp, 'ptp'], [d.p1, 'pen'], [d.sl, 'psl']].map(([p, cl]) => ({ p, cl, y: pY(p) })).sort((a, b) => a.y - b.y);
-      if (sel) for (let i = 1; i < 3; i++) if (tags[i].y - tags[i - 1].y < 18) tags[i].y = tags[i - 1].y + 18;
-      tags.forEach((g) => { if (sel || g.cl === 'pen') axLab(g.p, g.cl, null, g.y); });
+      } else tx(ye, !c.L, (c.L ? '多 ' : '空 ') + c.raw.toFixed(1) + ' R', '', 1);
+      if (sel) { axLab(d.tp, 'var(--up)', 0); axLab(d.sl, 'var(--dn)', 0); }
+      axLab(d.p1, 'var(--ink)', sel ? 0 : 1);
     };
     const drawShapes = () => {
-      gDraw.selectAll('*').remove(); gVp.selectAll('*').remove(); gDrAx.selectAll('*').remove();
+      gDraw.selectAll('*').remove(); gVp.selectAll('*').remove(); gDrAx.selectAll('*').remove(); axT = []; labT = [];
       for (const d of DR.list) {
-        const sel = d.id === DR.sel, cls = 'dr' + (sel ? ' sel' : ''), lc = sel ? '' : 'dim', col = colOf(d);
-        const L = (sel2) => sel2.style('stroke', col);
+        const sel = d.id === DR.sel, cls = 'dr' + (sel ? ' sel' : ''), rk = sel ? 0 : 3, col = colOf(d);
+        const L = (sel2) => { sel2.style('stroke', col); if (STYLED.includes(d.type)) sel2.style('stroke-width', [1, 1.6, 2.6, 4][(d.w || 2) - 1] + (sel ? 0.8 : 0)).style('stroke-dasharray', d.ds ? '7 5' : null); return sel2; };
         if (d.type === 'vp') {
           const v = vpCalc(d); const xa = tX(Math.min(d.t1, d.t2)), xb = tX(Math.max(d.t1, d.t2)) + 1;
           if (!v) continue;
@@ -681,9 +826,9 @@
           // POC (most traded price), VAH / VAL (edges of the 70% value area), each labelled on the chart and on the price axis
           for (const [pv, nm, cl] of [[vah, 'VAH', 'vpva'], [val, 'VAL', 'vpva'], [pp, 'POC', 'vppoc']]) {
             L(gDraw.append('line').attr('x1', xa).attr('x2', xb).attr('y1', pY(pv)).attr('y2', pY(pv)).attr('class', cl));
-            gDraw.append('text').attr('x', xb - 4).attr('y', pY(pv) - 4).attr('text-anchor', 'end').attr('class', 'vplab').style('fill', col).text(nm + ' ' + fp(+pv.toPrecision(6)));
+            const xr = Math.min(xb, cw) - 4, xl = Math.max(xa, 0) + 4, y = pY(pv); if (xb > 40 && xa < cw - 20) lab((sel ? 0 : 10) + (nm === 'POC' ? 1 : 3), [[xr, y - 4, 1], [xr, y + 12, 1], [xl, y - 4], [xl, y + 12]], nm + ' ' + fp(+pv.toPrecision(6)), 'vplab', col);
           }
-          axLab(pp, 'poc', col); axLab(vah, 'va ' + lc); axLab(val, 'va ' + lc);
+          axLab(pp, col, sel ? 0 : 2); axLab(vah, col, sel ? 0 : 4); axLab(val, col, sel ? 0 : 4);
           if (sel) [['t1', 'p1'], ['t2', 'p1']].forEach(([t, p]) => gDraw.append('circle').attr('cx', tX(d[t])).attr('cy', pY(d[p])).attr('r', 6).attr('class', 'drh'));
           continue;
         }
@@ -694,36 +839,46 @@
           for (const f of [0, 0.236, 0.382, 0.5, 0.618, 0.705, 0.786, 1]) {
             const pv = d.p2 + (d.p1 - d.p2) * f, key = f === 0.5 || f === 0.618 || f === 0.705;
             L(gDraw.append('line').attr('x1', xa).attr('x2', xb).attr('y1', pY(pv)).attr('y2', pY(pv)).attr('class', 'fibl' + (key ? ' k' : '')));
-            gDraw.append('text').attr('x', xa + 4).attr('y', pY(pv) - 3).attr('class', 'vplab').style('fill', col).text(f + '　' + fp(+pv.toPrecision(6)));
+            const xl = Math.max(xa, 0) + (sel ? 12 : 4), xr = Math.min(xb, cw) - 4, y = pY(pv); if (xb > 40 && xa < cw - 20) lab((sel ? 0 : 10) + (key ? 2 : f === 0 || f === 1 ? 2.5 : 4), [[xl, y - 3], [xr, y - 3, 1]], f + '　' + fp(+pv.toPrecision(6)), 'vplab', col);
           }
-          if (sel) { axLab(d.p1, lc, col); axLab(d.p2, lc, col); dots(d); }
+          if (sel) { axLab(d.p1, col, rk); axLab(d.p2, col, rk); dots(d); }
           continue;
         }
         if (d.type === 'ray') {
           const x1 = tX(d.t1), y1 = pY(d.p1), x2 = tX(d.t2), y2 = pY(d.p2), k = x2 !== x1 ? (y2 - y1) / (x2 - x1) : 0, xe = x2 >= x1 ? cw + 5 : -5, ye = x2 !== x1 ? y1 + k * (xe - x1) : y2;
           L(gDraw.append('line').attr('x1', x1).attr('y1', y1).attr('x2', xe).attr('y2', ye).attr('class', cls));
-          if (xe > cw) axLab(zy.invert(y1 + k * (cw - x1)), lc, col);
+          if (xe > cw) axLab(zy.invert(y1 + k * (cw - x1)), col, sel ? 0 : 2);
           if (sel) dots(d);
           continue;
         }
         if (d.type === 'h') {
           const y = pY(d.p1);
           L(gDraw.append('line').attr('x1', 0).attr('x2', cw).attr('y1', y).attr('y2', y).attr('class', cls));
-          axLab(d.p1, '', col);
+          axLab(d.p1, col, sel ? 0 : 1);
           if (sel) gDraw.append('circle').attr('cx', cw / 2).attr('cy', y).attr('r', 6).attr('class', 'drh');
         } else if (d.type === 'trend') {
           L(gDraw.append('line').attr('x1', tX(d.t1)).attr('y1', pY(d.p1)).attr('x2', tX(d.t2)).attr('y2', pY(d.p2)).attr('class', cls));
-          axLab(d.p1, lc, col); axLab(d.p2, lc, col);
-          if (sel) [[d.t1, d.p1], [d.t2, d.p2]].forEach(([t, p]) => { const pct2 = pct(100 * (p / px - 1), 2); gDraw.append('text').attr('x', tX(t) + 8).attr('y', pY(p) - 8).attr('class', 'drpt').style('fill', col).text(fp(+p.toPrecision(6)) + '（' + pct2 + '）'); });
+          axLab(d.p1, col, rk); axLab(d.p2, col, rk);
+          if (sel) [[d.t1, d.p1], [d.t2, d.p2]].forEach(([t, p]) => { const pct2 = pct(100 * (p / px - 1), 2); lab(0, [[tX(t) + 8, pY(p) - 8], [tX(t) + 8, pY(p) + 18]], fp(+p.toPrecision(6)) + '（' + pct2 + '）', 'drpt', col); });
           if (sel) [[d.t1, d.p1], [d.t2, d.p2]].forEach(([t, p]) => gDraw.append('circle').attr('cx', tX(t)).attr('cy', pY(p)).attr('r', 6).attr('class', 'drh'));
         } else {
           const x1 = Math.min(tX(d.t1), tX(d.t2)), x2 = Math.max(tX(d.t1), tX(d.t2)), y1 = Math.min(pY(d.p1), pY(d.p2)), y2 = Math.max(pY(d.p1), pY(d.p2));
           L(gDraw.append('rect').attr('x', x1).attr('y', y1).attr('width', Math.max(1, x2 - x1)).attr('height', Math.max(1, y2 - y1)).attr('class', 'drr ' + cls)).style('fill', col).style('fill-opacity', 0.12);
-          axLab(d.p1, lc, col); axLab(d.p2, lc, col);
-          if (sel) { const top = Math.max(d.p1, d.p2), bot = Math.min(d.p1, d.p2); gDraw.append('text').attr('x', x1 + 6).attr('y', y1 + 14).attr('class', 'drpt').style('fill', col).text('高 ' + fp(+top.toPrecision(6)) + '　低 ' + fp(+bot.toPrecision(6)) + '　差 ' + pct(100 * (top / bot - 1), 2)); }
+          axLab(d.p1, col, rk); axLab(d.p2, col, rk);
+          if (sel) { const top = Math.max(d.p1, d.p2), bot = Math.min(d.p1, d.p2); lab(0, [[Math.max(x1, 0) + 8, y1 - 9], [Math.max(x1, 0) + 8, y2 + 17]], '高 ' + fp(+top.toPrecision(6)) + '　低 ' + fp(+bot.toPrecision(6)) + '　差 ' + pct(100 * (top / bot - 1), 2), 'drpt', col); }
           if (sel) [[d.t1, d.p1], [d.t2, d.p2], [d.t1, d.p2], [d.t2, d.p1]].forEach(([t, p]) => gDraw.append('circle').attr('cx', tX(t)).attr('cy', pY(p)).attr('r', 6).attr('class', 'drh'));
         }
       }
+      for (const q of lvShow()) {
+        if (q.end) continue; const y = pY(q.p), x0 = Math.max(0, tX(q.t)); if (y < mt || y > pBot || x0 > cw - 20) continue; const sp = [];
+        for (let x = cw - 3; x > x0 + 24 && sp.length < 40; x -= 14) sp.push([x, y - 3, 1], [x, y + 11, 1]);
+        const day = q.day; lab(day ? 1.2 : 1.8, sp.length ? sp : [[cw - 3, y - 3, 1], [cw - 3, y + 11, 1]], q.n, 'lvt', q.c, true); if (day) axLab(q.p, q.c, 3);
+      }
+      if (S.hl && vis.length > 3) {   // highest and lowest price on screen, like trading terminals show
+        const mid = (d) => tX(d.t + bar / 2), a = d3.greatest(vis, (d) => d.h), b = d3.least(vis, (d) => d.l);
+        for (const [d, v, below] of [[a, a.h, 0], [b, b.l, 1]]) { const x = mid(d), y = pY(v) + (below ? 11 : -3); if (x > 0 && x < cw) lab(1.5, x > cw / 2 ? [[x - 5, y, 1], [x + 5, y]] : [[x + 5, y], [x - 5, y, 1]], fp(v), 'hltx', x > cw / 2 ? 'var(--mute)' : 'var(--mute)'); }
+      }
+      layoutLab();
       if (DR.pend) gDraw.append('circle').attr('cx', tX(DR.pend.t1)).attr('cy', pY(DR.pend.p1)).attr('r', 4).attr('class', 'drh');
     };
     const segD = (x, y, x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy || 1; const u = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L)); return Math.hypot(x - x1 - u * dx, y - y1 - u * dy); };
@@ -761,7 +916,8 @@
       const l1 = el('div', 'l1');
       if (compact) l1.append(el('span', 'sym', `${ft(k.t, tf)}·${tf}${k.live ? '未收' : ''}`), ' 收', V(fp(k.c), cl), V(pct(100 * ch, 2), cl));
       else l1.append(el('span', 'sym', `${coin} · ${tf}${k.live ? '（未收）' : ''}`), el('span', 'dt', ' ' + fdt(k.t, tf)), ' 開', V(fp(k.o), cl), ' 高', V(fp(k.h), cl), ' 低', V(fp(k.l), cl), ' 收', V(fp(k.c), cl), ' ', V(pct(100 * ch, 2), cl));
-      const l2 = el('div', 'l2');
+      const l2 = el('div', 'l2'); let l3 = null;
+      if (S.ema) { l3 = el('div', 'l3'); for (const [q, c] of EMA) { const v = emaOf(q).get(k.t); if (v == null) continue; const e = el('span', 'ema', '均線' + q + ' ' + fp(+v.toPrecision(6))); e.style.color = c; l3.append(e); } }
       if (p != null) {
         const b = bins.reduce((a, c) => (Math.abs(Math.log(c.p / p)) < Math.abs(Math.log(a.p / p)) ? c : a), bins[0] || { p, L: 0, S: 0 });
         const below = p < px;
@@ -769,7 +925,7 @@
         l2.append(`價位 ${fp(+p.toPrecision(6))}（${pct(100 * (p / px - 1), 2)}）${below ? '多單' : '空單'}強平：這格 `, V(money(below ? b.L : b.S)), '・到現價累積 ', V(money(cum)));
       } else if (compact) l2.append('高 ', V(fp(k.h), cl), '　低 ', V(fp(k.l), cl), `　成交 ${money(k.v)}`);
       else l2.append(`成交 ${money(k.v)}` + (W > 900 ? '　滾輪縮放、拖曳移動、拖右邊價格軸拉伸' : ''));
-      ov.replaceChildren(l1, l2);
+      ov.replaceChildren(l1, l2, ...(l3 && l3.childNodes.length ? [l3] : []));
     };
     const near = (t) => { const i = Math.max(0, Math.min(cd.length - 1, ixAt(cd, t - bar / 2))), a = cd[i], b = cd[i - 1]; return b && Math.abs(b.t + bar / 2 - t) < Math.abs(a.t + bar / 2 - t) ? b : a; };
     CH.redraw = () => { hard = true; sched(); };
@@ -823,9 +979,9 @@
             const d = { id: newId(), type: DR.tool, t1: t, t2: t + wd, p1: pr, sl: L ? pr - r : pr + r, tp: L ? pr + 2 * r : Math.max(pr - 2 * r, pr * 0.02), c: TCOL[DR.tool] };
             DR.list.push(d); DR.sel = d.id; DR.tool = null; drSave(); drUI(); draw(); mode = 'drawn'; return;
           }
-          if (DR.tool === 'h') { const d = { id: newId(), type: 'h', p1: pr, c: TCOL.h }; DR.list.push(d); DR.sel = d.id; DR.tool = null; drSave(); drUI(); draw(); mode = 'drawn'; return; }
+          if (DR.tool === 'h') { const d = { id: newId(), type: 'h', p1: pr, c: TCOL.h, ...TSTY.h }; DR.list.push(d); DR.sel = d.id; DR.tool = null; drSave(); drUI(); draw(); mode = 'drawn'; return; }
           if (DR.pend) { Object.assign(DR.pend, { t2: t, p2: pr }); DR.sel = DR.pend.id; DR.pend = null; DR.tool = null; drSave(); drUI(); draw(); mode = 'drawn'; return; }
-          const d = { id: newId(), type: DR.tool, t1: t, p1: pr, t2: t, p2: pr, c: TCOL[DR.tool] }; DR.list.push(d); DRG.d = d; mode = 'draw'; return;
+          const d = { id: newId(), type: DR.tool, t1: t, p1: pr, t2: t, p2: pr, c: TCOL[DR.tool], ...(TSTY[DR.tool] || {}) }; DR.list.push(d); DRG.d = d; mode = 'draw'; return;
         }
         const cur = DR.list.find((d) => d.id === DR.sel);
         const hh = hitHandle(cur, x, y, tol);
@@ -859,7 +1015,7 @@
       if ((mode === 'plot' || mode === 'after') && moved >= 8) { clearTimeout(lp); mode = 'pan'; hideX(); }
       if (mode === 'pan') {
         // price follows the finger once the drag is clearly vertical, or once auto-fit is already off
-        const vert = !VW.auto || Math.abs(y - sy) > 24 && Math.abs(y - sy) > 0.6 * Math.abs(x - sx);
+        const vert = !VW.auto || Math.abs(y - sy) > 34 && Math.abs(y - sy) > 1.2 * Math.abs(x - sx);
         TR.push([e.timeStamp, x]); while (TR.length > 2 && e.timeStamp - TR[0][0] > 90) TR.shift();
         panXY(dx, vert ? dy : 0);
       } else if (mode === 'cross') cross([x, y]);
@@ -917,7 +1073,7 @@
       if (k) {
         const L = cd[cd.length - 1];
         if (k.t === L.t) Object.assign(L, k);
-        else if (k.t > L.t) { const atEnd = $('golast').hidden; cd.push(k); lastT = k.t; CH.last = lastT; if (atEnd) { VW.a += bar; VW.b += bar; } }
+        else if (k.t > L.t) { const atEnd = $('golast').hidden; cd.push(k); lastT = k.t; CH.last = VW.end = lastT; if (atEnd) { VW.a += bar; VW.b += bar; } }
       }
       if (P.size) return;
       sched(); if (k && !$('pospanel').hidden) renderPos();
@@ -941,7 +1097,7 @@
     let lv = 'watch';
     if (R.includes('★')) {
       lv = 'try';
-      out.push('★ 1h 空單回補（還沒通過完整驗證，只供觀察）：回測做法是下一根 1h 開盤做多、抱 12 小時到時平倉。2024–26 年平均每筆 +1.7%～+2.7%（扣費後），但 2022 年是虧的、賺錢靠少數大行情，目前只在模擬，不是進場建議。');
+      out.push('★ 1h 空單回補（唯一回測通過）：回測做法是下一根 1h 開盤做多、抱 12 小時到時平倉。2024–26 年平均每筆 +1.7%～+2.7%（扣費後），但 2022 年是虧的、賺錢靠少數大行情，目前只在模擬。要跟就用最小倉位；止損可放在下方最近的多單強平堆外側（這一點沒回測過）。');
     }
     if (has(/異常漲/)) {
       if (lv !== 'try') lv = 'no';
@@ -959,7 +1115,7 @@
     const m = R.match(/(上方|下方) ([\d.]+)% 有(多|空)單強平堆 ([\d.]+M)/);
     if (m) out.push(`${m[1]} ${m[2]}% 有${m[3]}單強平堆（${m[4]}）：價格可能去掃這裡。止損不要放在堆裡面，放到堆的外側；回測「磁吸」沒有優勢，不要拿它當進場理由。`);
     if (!out.length) out.push('沒有特別狀況，照你原本的計畫。');
-    const name = { try: '只供觀察（模擬中）', no: '別追', watch: '觀察就好' }[lv];
+    const name = { try: '可小試（模擬中）', no: '別追', watch: '觀察就好' }[lv];
     return { lv, name, lines: out };
   };
   const advBox = (reasons, max = 99) => {
@@ -1085,5 +1241,5 @@
   });
 
   loadAll().catch((err) => { const l = $('load'); if (l) l.textContent = '資料載入失敗，請重新整理。（' + err.message + '）'; });
-  window.RADAR = { D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, headChg, renderPick, fp, pct, n };
+  window.RADAR = { levels, nyOff, sesOf, D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, renderPick, fp, pct, n };
 }
