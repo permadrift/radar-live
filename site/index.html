@@ -15,14 +15,14 @@
 :root{color-scheme:dark;
  --bg:#121214;--bg2:#18181b;--panel:#1c1c1f;--ptop:#202024;--panel2:#252529;--edge:rgba(255,255,255,.07);
  --ink:#ecebe6;--mute:#9b9994;--line:#2e2e33;--sh:rgba(0,0,0,.3);--hi:rgba(255,255,255,.05);
- --hot:#cfa95c;--red:#e5534b;--blue:#4a90e2;--up:#4fc28b;--dn:#f0686a;
+ --hot:#cfa95c;--red:#e5534b;--blue:#4a90e2;--up:#4fc28b;--dn:#f0686a;--lv:#6d9bf0;--lvw:#8b98ad;--lvm:#d79a4a;--lvc:#d9635f;
  --f:-apple-system,"SF Pro Text",Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--fh:-apple-system,"SF Pro Display",Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
 :root[data-os=other]{--f:Inter,"Noto Sans TC","Microsoft JhengHei",sans-serif;--fh:Inter,"Noto Sans TC","Microsoft JhengHei",sans-serif}
 :root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 :root[data-mode=day]{color-scheme:light;
  --bg:#eceae6;--bg2:#f6f5f2;--panel:#faf9f7;--ptop:#ffffff;--panel2:#f0eeea;--edge:rgba(0,0,0,.08);
  --ink:#1c1c1e;--mute:#6b6964;--line:#dcd9d3;--sh:rgba(40,35,25,.08);--hi:rgba(255,255,255,.8);
- --hot:#8a6a2a;--red:#d9443d;--blue:#2f78c8;--up:#0f8a5a;--dn:#cf3b3b}
+ --hot:#8a6a2a;--red:#d9443d;--blue:#2f78c8;--up:#0f8a5a;--dn:#cf3b3b;--lv:#2f62d6;--lvw:#65718a;--lvm:#a8650c;--lvc:#c23a34}
 .mode{flex:none;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--edge);background:var(--panel2);font-size:13px}
 .mode svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 *{box-sizing:border-box;min-width:0}
@@ -105,11 +105,11 @@ header.top .wrap{display:flex;align-items:center;gap:10px;min-height:62px;paddin
 .drr{fill:color-mix(in srgb,var(--hot) 12%,transparent)}
 .drh{fill:var(--bg);stroke:var(--hot);stroke-width:2}
 .drt rect{fill:var(--panel);stroke:var(--c);stroke-width:1}.drt path{stroke:var(--c);stroke-width:1;fill:none}.drt .drtx{fill:color-mix(in srgb,var(--c) 62%,var(--ink))!important;font-weight:600}
-.drt.f rect{fill:var(--c)}.drt.f .drtx{fill:var(--t)!important}.sesb{opacity:.26}.sest{font-size:9.5px!important;font-weight:700}.lvt{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}.stripl text{font-size:10px!important;fill:var(--mute)!important}.stripg{stroke:var(--ink);stroke-width:2;opacity:.8}.hltx{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.drt.f rect{fill:var(--c)}.drt.f .drtx{fill:var(--t)!important}.lvt{font-size:9.5px!important;font-weight:500;paint-order:stroke;stroke:var(--bg);stroke-width:3px}.stripl text{font-size:10px!important;fill:var(--mute)!important}.stripg{stroke:var(--ink);stroke-width:2;opacity:.8}.hltx{font-size:10.5px!important;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:3px}
 .ov .dt{color:var(--mute);font-weight:400}
 .lslab{font-size:11px!important}.lslab .lsp{fill:var(--hot)!important}.lslab .lsa{fill:#7fb0e8!important}
-path.lsp{fill:none;stroke:var(--hot);stroke-width:1.5}path.lsa{fill:none;stroke:#7fb0e8;stroke-width:1.3;opacity:.9}
-.lsone{stroke:var(--mute);stroke-dasharray:3 3;opacity:.6}.lst{font-size:10px!important}
+
+
 .vpu{fill:#4a90e2;opacity:.42}.vpd{fill:#f2f1ec;opacity:.30}.vpu.out{opacity:.20}.vpd.out{opacity:.13}
 :root[data-mode=day] .vpd{fill:#ffffff;stroke:#8fa3bd;stroke-width:.6;opacity:.85}:root[data-mode=day] .vpd.out{opacity:.45}
 .vppoc{stroke:var(--hot);stroke-width:1.6}.vpbox{fill:color-mix(in srgb,var(--hot) 4%,transparent);stroke:var(--hot);stroke-opacity:.25;stroke-dasharray:3 3}.vpbox.sel{stroke-opacity:.9}
@@ -142,7 +142,7 @@ path.lsp{fill:none;stroke:var(--hot);stroke-width:1.5}path.lsa{fill:none;stroke:
 #kc text{font:11px var(--f);fill:var(--mute)}
 .tick line{stroke:var(--line)}.domain{display:none}
 .wick{stroke-width:1}.wick.u{stroke:var(--up)}.wick.d{stroke:var(--dn)}.cu{fill:var(--up);stroke:var(--up)}.cd{fill:var(--dn);stroke:var(--dn)}
-.nowg.u{--n:var(--up)}.nowg.d{--n:var(--dn)}.now{stroke:var(--n);stroke-dasharray:3 3;opacity:.8}.nowbg{fill:var(--n)}.nowcd{fill:var(--bg)!important;font-size:10px!important;opacity:.85;font-variant-numeric:tabular-nums}.nowtx{fill:var(--bg)!important;font-weight:600}
+.nowg.u{--n:var(--up)}.nowg.d{--n:var(--dn)}.now{stroke:var(--ink);stroke-dasharray:2 4;opacity:.32}.nowbg{fill:transparent}.nowcd{fill:var(--mute)!important;font-size:10px!important;font-variant-numeric:tabular-nums}.nowtx{fill:var(--ink)!important;font-weight:700}
 .cross{stroke:var(--mute);stroke-dasharray:2 3}.crbg{fill:var(--ink)}.crtx{fill:var(--bg)!important}
 .dot{stroke:var(--panel);stroke-width:1}.live{stroke-dasharray:2 2;opacity:.75}
 .legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--mute);margin-top:12px}
@@ -397,12 +397,14 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
         <h4>範本：按一下就套用</h4><div class="tpls" id="tpls"></div>
         <form id="tpl-form" class="tplf"><input id="tpl-n" maxlength="12" placeholder="幫現在的設定取名" autocomplete="off" aria-label="範本名稱"><button type="submit">存成範本</button></form><p class="laymsg" id="lay-msg" aria-live="polite"></p>
         <h4>圖上顯示</h4><div class="rows" id="seg-show">
-          <button type="button" data-show="sess" aria-pressed="true"><span>盤別色帶<small id="ses-note">亞洲／倫敦／紐約／午盤，只標平日，1h 以下時區才有</small></span><i></i></button>
-          <button type="button" data-show="lvl" aria-pressed="true"><span>日內高低／PDH・PDL<small>PDH＝前日高、PDL＝前日低；每天從台灣早上 8 點算起</small></span><i></i></button>
-          <button type="button" data-show="wml" aria-pressed="true"><span>週、月高低<small>PWH／PWL＝上週高低，PMH／PML＝上個月高低；不在畫面內時，邊緣用箭頭標最近的一個</small></span><i></i></button>
+          <button type="button" data-show="sess" aria-pressed="true"><span>盤別方框<small id="ses-note">亞洲（藍）／倫敦（橘）／紐約（綠）／午盤（紫）的最高到最低，只標平日，1h 以下時區才有</small></span><i></i></button>
+          <button type="button" data-show="lvl" aria-pressed="true"><span>D OPEN・HOD／PDH・PDL<small>D OPEN＝今天開盤價，HOD＝今天最高，PDH／PDL＝前一天最高／最低；每天從台灣早上 8 點算起</small></span><i></i></button>
+          <button type="button" data-show="nyl" aria-pressed="true"><span>NY OPEN／MIDDAY／CLOSE<small>紐約 9:30 開盤、中午 12:00、下午 4:00 收盤當下的價格，1h 以下時區才有</small></span><i></i></button>
+          <button type="button" data-show="wml" aria-pressed="true"><span>週、月高低<small>PWH／PWL＝上週高低，PMH／PML＝上個月高低</small></span><i></i></button>
           <button type="button" data-show="slv" aria-pressed="false"><span>各盤高低<small>最近一次亞洲、倫敦、紐約、午盤的高低點；被突破後線就停在那裡</small></span><i></i></button>
           <button type="button" data-show="ema" aria-pressed="false"><span>均線 20／50／200<small>看趨勢方向：價格在均線上方偏多、下方偏空</small></span><i></i></button>
-          <button type="button" data-show="hl" aria-pressed="true"><span>最高／最低價<small>標出畫面上最高和最低的價位</small></span><i></i></button>
+          <button type="button" data-show="tags" aria-pressed="false"><span>顯示全部價格<small>把高低線和所有畫線的價格都標在右邊；關掉時只標選取的</small></span><i></i></button>
+          <button type="button" data-show="hl" aria-pressed="false"><span>最高／最低價<small>標出畫面上最高和最低的價位</small></span><i></i></button>
           <button type="button" data-show="ls" aria-pressed="true"><span>多空比副圖<small>大戶持倉和全體帳戶的多空比</small></span><i></i></button>
           <button type="button" data-show="heat" aria-pressed="true"><span>強平熱圖<small>顏色越深，那個價位估計的強平量越大</small></span><i></i></button>
           <button type="button" data-show="dots" aria-pressed="false"><span>實際強平點<small>已經發生的強平；圈越大金額越大</small></span><i></i></button>
@@ -425,7 +427,7 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
         <p class="hint">已算入來回手續費＋滑價 0.14%。強平價用逐倉、維持保證金 0.5% 估計，實際看交易所。只是試算，不會下單。</p>
       </div>
       <details class="more"><summary>圖例與操作說明</summary><div class="legend"><span><i style="background:var(--red)"></i>多單強平（跌到那裡被迫賣）</span><span><i style="background:var(--blue)"></i>空單強平（漲到那裡被迫買）</span><span><i style="background:var(--hot)"></i>現價</span><span>K 線：綠漲紅跌，虛線＝還沒收盤；下方柱狀＝成交量</span><span>多單／空單部位：按「多單」或「空單」，在圖上點進場價，再拖圓點改止盈（綠）、止損（紅）、進場、寬度；下面會算倉位大小、扣費後盈虧比、強平價，也會標出之後先碰到止盈還是止損</span><span>斐波那契：0.5／0.618／0.705 加粗；射線會往右延伸；磁吸會貼齊 K 線的開高低收</span><span>畫線工具：水平線、趨勢線、矩形、成交量分布（選一段時間，看哪個價位成交最多；藍＝漲 K 的量、白＝跌 K 的量，畫在 K 線後面；實線＝最大量價位 POC，灰標＝七成成交的上下緣）；價格軸上會標出每條線的價位；每個幣分開存在你這台裝置，不會上傳</span><span>多空比副圖：金線＝大戶持倉多空比，藍線＝全體帳戶多空比，虛線＝1（多空一樣多）；5m／15m 用 5 分鐘資料，其他用 1 小時</span><span>圓點（可開關）＝OKX 實際強平單</span><span>底色（可開關）＝過去 5 天強平熱圖（只有 BTC、ETH）</span></div>
-      <p class="hint">按「圖層」可以開關盤別、日內高低、PDH／PDL、週月高低、均線、強平等，也能套用或存下自己的範本；按「⋯」有更多畫圖工具。</p>
+      <p class="hint">按「圖層」可以開關盤別、D OPEN、HOD、PDH／PDL、週月高低、均線、強平等，也能套用或存下自己的範本；按「⋯」有更多畫圖工具。</p>
       <p class="hint">按「⛶ 全螢幕」圖會鋪滿整個畫面，按右上角 ✕ 離開；選到多空部位時按「試算」可以改本金和看盈虧。畫圖工具都還在；手機轉橫的會自動變全螢幕，轉回直的會自動還原（手機要先關掉直向鎖定）。手機：在圖上左右滑＝移動 K 線，上下滑＝捲動頁面；按 ⛶ 全螢幕後，圖可以上下左右自由拖（按 ✕ 回來）。電腦：拖曳上下左右自由移動。拖右邊價格軸＝拉高／壓扁；拖下方時間軸或兩指捏合／滾輪＝縮放時間。長按（電腦是滑鼠移過去）出現十字線，看那個價位的強平量和到現價的累積。按「自動」價格軸重新貼合；按 ⟲ 或雙擊圖回到最新、預設大小；圖右下「最新 »」跳回最新 K 線。要捲動整個頁面，請滑圖以外的地方。</p></details>
     </div>
     <div id="c-why"></div>

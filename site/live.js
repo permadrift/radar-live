@@ -118,7 +118,13 @@
     const q = Q15[c] || (Q15[c] = { rows: null, at: 0, busy: false });
     if (!q.busy && Date.now() - q.at > 90000 && !document.hidden) {
       q.busy = true; q.at = Date.now();
-      api(`market/candles?instId=${inst(c)}&bar=15m&limit=300`).then((d) => { q.rows = d.slice().reverse().map((a) => ({ t: +a[0], h: +a[2], l: +a[3] })); q.rows.at = q.at; if (R.S.coin === c && R.CH.redraw && !(R.CH.busy && R.CH.busy())) R.CH.redraw(); }).catch(() => { q.at = Date.now() - 75000; }).finally(() => { q.busy = false; });
+      const T = (d) => d.slice().reverse().map((a) => ({ t: +a[0], o: +a[1], h: +a[2], l: +a[3] })), get = (x) => api(`market/candles?instId=${inst(c)}&bar=15m&limit=300${x}`).then(T);
+      const show = () => { if (R.S.coin === c && R.CH.redraw && !(R.CH.busy && R.CH.busy())) R.CH.redraw(); };
+      get('').then(async (d) => {
+        const join = () => { const m = new Map(); for (const r of [...(q.old || []), ...(q.rows || []), ...d]) m.set(r.t, r); let z = [...m.values()].sort((x, y) => x.t - y.t); for (let i = z.length - 1; i > 0; i--) if (z[i].t - z[i - 1].t !== 9e5) { z = z.slice(i); break; } q.rows = z.slice(-1400); q.rows.at = q.at; };
+        join(); show();
+        if (!q.old && d.length === 300) { q.old = []; for (let i = 0; i < 2; i++) { const o = await get('&after=' + (q.old.length ? q.old[0].t : d[0].t)).catch(() => []); if (!o.length) break; q.old = [...o, ...q.old]; } join(); q.rows.at++; show(); }   // about 9 days, for the session boxes on 1h
+      }).catch(() => { q.at = Date.now() - 75000; }).finally(() => { q.busy = false; });
     }
     return q.rows;
   };

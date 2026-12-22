@@ -32,7 +32,8 @@
   // liquidation strip: 0 off, 1 narrow, 2 wide, or a share of the chart width chosen by dragging
   const okStrip = (v) => ([0, 1, 2].includes(v) || typeof v === 'number' && v >= 0.04 && v <= 0.36 ? v : 1);
   const S = { coin: store.get('coin', 'BTC'), tf: store.get('tf', '1h'), layer: 0, zt: null,
-    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', true) !== false, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, wml: store.get('wml', true) !== false, strip: okStrip(store.get('strip', 1)), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set(store.get('fav', [])) };
+    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', false) === true, tags: store.get('tags', false) === true, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, nyl: store.get('nyl', true) !== false, wml: store.get('wml', true) !== false, strip: okStrip(store.get('strip', 1)), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set(store.get('fav', [])) };
+  if (store.get('ui', 0) < 17) { S.hl = false; store.set('hl', false); store.set('ui', 17); }
   const D = {};
   const mapCoins = new Set();
   const coinIx = new Map(); const coinOf = (s) => coinIx.get(s);
@@ -201,10 +202,10 @@
     if (full && window.innerWidth > window.innerHeight && btn.id === 'dr-more-b') { y.left = B.right - P.left + 8 + 'px'; y.bottom = '8px'; y.maxHeight = P.height - 60 + 'px'; return; }
     if (below >= 300 || below >= above) { y.top = B.bottom - P.top + 8 + 'px'; if (full) y.maxHeight = below + 'px'; } else { y.bottom = P.bottom - B.top + 8 + 'px'; if (full) y.maxHeight = above + 'px'; }
   };
-  const LAY = { heat: 'heatOn', dots: 'dots', ls: 'lsOn', ema: 'ema', hl: 'hl', sess: 'sess', lvl: 'lvl', slv: 'slv', wml: 'wml' };
-  const T0 = { heat: false, dots: false, ls: false, ema: false, hl: false, sess: false, lvl: false, slv: false, wml: false, strip: 0, layer: 0 };
-  const PRE = [['預設', { ...T0, heat: true, ls: true, hl: true, sess: true, lvl: true, wml: true, strip: 1 }], ['乾淨', T0], ['看盤別', { ...T0, sess: true, lvl: true, slv: true, wml: true }],
-    ['看強平', { ...T0, heat: true, dots: true, ls: true, hl: true, strip: 2 }], ['看趨勢', { ...T0, ema: true, hl: true, lvl: true, wml: true }]];
+  const LAY = { heat: 'heatOn', dots: 'dots', ls: 'lsOn', ema: 'ema', hl: 'hl', tags: 'tags', sess: 'sess', lvl: 'lvl', slv: 'slv', wml: 'wml', nyl: 'nyl' };
+  const T0 = { heat: false, dots: false, ls: false, ema: false, hl: false, tags: false, sess: false, lvl: false, slv: false, wml: false, nyl: false, strip: 0, layer: 0 };
+  const PRE = [['預設', { ...T0, heat: true, ls: true, sess: true, lvl: true, wml: true, nyl: true, strip: 1 }], ['乾淨', T0], ['看盤別', { ...T0, sess: true, lvl: true, slv: true, wml: true, nyl: true }],
+    ['看強平', { ...T0, heat: true, dots: true, ls: true, strip: 2 }], ['看趨勢', { ...T0, ema: true, lvl: true, wml: true }]];
   const nowTpl = () => { const o = { strip: S.strip, layer: S.layer }; Object.keys(LAY).forEach((k) => { o[k] = S[LAY[k]]; }); return o; };
   // saved templates are checked every time they are read (they can come from an imported backup)
   const tplOk = (v) => { const o = v && typeof v === 'object' ? v : {}, r = { strip: o.strip === undefined ? 1 : okStrip(o.strip), layer: [0, 1, 8, 24].includes(o.layer) ? o.layer : 0 }; Object.keys(LAY).forEach((k) => { r[k] = o[k] === true; }); if (TFMS[o.tf]) r.tf = o.tf;
@@ -403,7 +404,7 @@
     e.target.blur(); renderPos(); if (CH.redraw) CH.redraw(); }));
 
   // ---------- backup: move favourites, drawings and settings to another device or address ----------
-  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|sess|lvl|slv|wml|strip|tpl)$/;
+  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|tags|sess|lvl|slv|wml|nyl|strip|tpl)$/;
   $('bk-out').addEventListener('click', () => {
     const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (KEEP.test(k)) o[k] = localStorage.getItem(k); }
     const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'radar', v: 1, data: o })], { type: 'application/json' })); a.download = 'radar-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -424,29 +425,35 @@
   // ---------- trading sessions and day highs / lows ----------
   // New York clock: summer time runs from the 2nd Sunday of March to the 1st Sunday of November
   const nyOff = (t) => { const y = new Date(t).getUTCFullYear(), sun = (m, n) => { const d = new Date(Date.UTC(y, m, 1)); return Date.UTC(y, m, 1 + (7 - d.getUTCDay()) % 7 + 7 * (n - 1)); }; return t >= sun(2, 2) + 7 * 36e5 && t < sun(10, 1) + 6 * 36e5 ? -4 : -5; };
-  const DAY = 864e5, SES = [['亞洲', '#e3b341'], ['倫敦', '#58a6e8'], ['紐約', '#4fc28b'], ['午盤', '#a78bfa']];
+  const LVC = '--lv', LVW = '--lvw';   // colour names, so both the light and the dark theme fit
+  const DAY = 864e5, SES = [['ASIA', '#4f86e0'], ['LDN', '#d99a3d'], ['NY AM', '#3fae7c'], ['NY PM', '#9a7be0']];
   // sessions of the UTC day that starts at D (weekdays only): Asia 08-10 Taipei; London 02-05, New York 07-10, afternoon 13:30-16 New York time
-  const sesOf = (D) => { const w = new Date(D).getUTCDay(); if (!w || w === 6) return []; const o = nyOff(D + 12 * 36e5); return [[0, 2], [2 - o, 5 - o], [7 - o, 10 - o], [13.5 - o, 16 - o]].map(([a, b], i) => ({ i, a: D + a * 36e5, b: D + b * 36e5 })); };
+  const sesOf = (D) => { const w = new Date(D).getUTCDay(); if (!w || w === 6) return []; const o = nyOff(D + 12 * 36e5); return [[-4 - o, -o], [2 - o, 5 - o], [9.5 - o, 11 - o], [13.5 - o, 16 - o]].map(([a, b], i) => ({ i, a: D + a * 36e5, b: D + b * 36e5 })); };
   // previous week (Monday to Sunday) and previous calendar month, from daily candles that start 00:00 UTC
   const bigLevels = (rows, now) => {
     const D = Math.floor(now / DAY) * DAY, W = D - (new Date(D).getUTCDay() + 6) % 7 * DAY, y = new Date(now).getUTCFullYear(), m = new Date(now).getUTCMonth(), M = Date.UTC(y, m, 1), M0 = Date.UTC(y, m - 1, 1), out = [];
-    for (const [a, b, h, l, c] of [[W - 7 * DAY, W, 'PWH', 'PWL', '#2dd4bf'], [M0, M, 'PMH', 'PML', '#c9a2ff']]) {
+    for (const [a, b, h, l, c] of [[W - 7 * DAY, W, 'PWH', 'PWL', LVW], [M0, M, 'PMH', 'PML', LVW]]) {
       const z = rows.filter((r) => r.t >= a && r.t < b); if (z.length !== Math.round((b - a) / DAY)) continue;   // incomplete history: show nothing rather than a wrong price
-      const H = d3.greatest(z, (r) => r.h), L = d3.least(z, (r) => r.l); out.push({ n: h, day: 1, c, p: H.h, t: H.t }, { n: l, day: 1, c, p: L.l, t: L.t });
+      const H = d3.greatest(z, (r) => r.h), L = d3.least(z, (r) => r.l); out.push({ n: h, day: 1, c, p: H.h, t: b }, { n: l, day: 1, c, p: L.l, t: b });
     }
     return out;
   };
   // highest / lowest price of today and yesterday (day starts 00:00 UTC = 08:00 Taipei) and of the latest four sessions, from 15-minute candles
   const levels = (rows, px, now) => {
-    const D = Math.floor(now / DAY) * DAY, out = { day: [], ses: [] }, Q = 9e5;
+    const D = Math.floor(now / DAY) * DAY, out = { day: [], ses: [], ny: [] }, Q = 9e5;
     const hi = (a, b) => { let H = null, L = null; for (const r of rows) if (r.t >= a && r.t < b) { if (!H || r.h > H.p) H = { p: r.h, t: r.t }; if (!L || r.l < L.p) L = { p: r.l, t: r.t }; } return H && [H, L]; };
     const full = (a, b) => rows.length && rows[0].t <= a && rows[rows.length - 1].t >= Math.min(b, now) - 2 * Q;
     const y = full(D - DAY, D) && hi(D - DAY, D), d = full(D, now) && hi(D, now + Q);
-    if (y) out.day.push({ n: 'PDH', day: 1, c: '#e8913a', ...y[0] }, { n: 'PDL', day: 1, c: '#e8913a', ...y[1] });
-    if (d) { if (px > d[0].p) d[0] = { p: px, t: now }; if (px > 0 && px < d[1].p) d[1] = { p: px, t: now }; out.day.push({ n: '日高', day: 1, c: '#a9b8cc', ...d[0] }, { n: '日低', day: 1, c: '#a9b8cc', ...d[1] }); }
+    if (y) out.day.push({ n: 'PDH', day: 1, c: LVC, p: y[0].p, t: D }, { n: 'PDL', day: 1, c: LVC, p: y[1].p, t: D });
+    if (d) { const op = rows.find((r) => r.t === D); if (px > d[0].p) d[0] = { p: px, t: now }; out.day.push({ n: 'HOD', day: 1, c: LVC, ...d[0] }, ...(op && op.o > 0 ? [{ n: 'D OPEN', day: 1, c: LVC, p: op.o, t: D }] : [])); }
+    // opening prices at three New York times, each kept until the same time a day later
+    for (const [nm, h, c] of [['NY OPEN', 9.5, LVC], ['MIDDAY', 12, '--lvm'], ['CLOSE', 16, '--lvc']]) for (const k of [0, 1]) {
+      const d0 = D - k * DAY, w = new Date(d0).getUTCDay(), t = d0 + (h - nyOff(d0 + 12 * 36e5)) * 36e5; if (!w || w === 6 || t > now || now - t >= DAY) continue;
+      const r = rows.find((q) => q.t === t); if (r && r.o > 0) out.ny.push({ n: nm, dash: 1, c, p: r.o, t });
+    }
     const last = {}; for (let k = 4; k >= 0; k--) for (const q of sesOf(D - k * DAY)) if (q.a <= now) last[q.i] = q;
     for (const q of Object.values(last)) { const z = full(q.a, q.b) && hi(q.a, q.b); if (!z) continue;
-      z.forEach((e, lo) => { const hit = rows.find((r) => r.t >= q.b && (lo ? r.l < e.p : r.h > e.p)); out.ses.push({ n: SES[q.i][0] + (lo ? '低' : '高'), c: SES[q.i][1], p: e.p, t: e.t, end: hit ? hit.t + Q : null }); }); }
+      z.forEach((e, lo) => { const hit = rows.find((r) => r.t >= q.b && (lo ? r.l < e.p : r.h > e.p)); out.ses.push({ n: SES[q.i][0] + (lo ? ' L' : ' H'), c: LVC, p: e.p, t: e.t, end: hit ? hit.t + Q : null }); }); }
     return out;
   };
 
@@ -473,7 +480,7 @@
     let px = LIVE ? cd[cd.length - 1].c : n(info.price); const bar = TFMS[tf];
     const W = box.clientWidth || 360, H = box.clientHeight || 420; lastW = W; lastH = H;
     const phone = W < 520, compact = W < 640 || H < 360;   // compact: short legend
-    const mw = !bins.length || !S.strip ? 0 : S.strip === 2 ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : S.strip === 1 ? Math.max(28, Math.round(W * (phone ? 0.08 : 0.07))) : Math.max(20, Math.round(W * S.strip)), ax = phone ? 54 : 64, cw = W - mw - ax, mt = (H < 360 ? 28 : 40) + (S.ema ? 15 : 0), sH = S.sess && bar <= 36e5 ? 14 : 0, mb = 22 + sH;
+    const mw = !bins.length || !S.strip ? 0 : S.strip === 2 ? Math.max(52, Math.round(W * (phone ? 0.17 : 0.2))) : S.strip === 1 ? Math.max(28, Math.round(W * (phone ? 0.08 : 0.07))) : Math.max(20, Math.round(W * S.strip)), ax = phone ? 54 : 64, cw = W - mw - ax, mt = (H < 360 ? 28 : 40) + (S.ema ? 15 : 0), mb = 22;
     const lsPer = tf === '1m' || tf === '5m' || tf === '15m' ? '5m' : '1H';
     const lsr = S.lsOn && D.lsr ? D.lsr.filter((r) => r.sym === coin && r.period === lsPer).map((r) => ({ t: n(r.t), a: n(r.acct), p: n(r.top_pos) })).sort((a, b) => a.t - b.t) : [];
     const lsH = lsr.length ? Math.round((H - mt - mb) * 0.17) : 0;
@@ -482,7 +489,7 @@
     const yl = d3.scaleLinear().range([lsBot, lsTop]);
     const nv = Math.max(36, Math.min(160, Math.round(cw / (phone ? 5.4 : 6.6) * (tf === '1d' ? 0.75 : 1))));
     const first = cd[Math.max(0, cd.length - nv)];
-    let lastT = cd[cd.length - 1].t; const def = [first.t - bar, lastT + bar * 4];
+    let lastT = cd[cd.length - 1].t; const def = [first.t - bar, lastT + bar * Math.max(4, Math.ceil(62 * nv / (cw - 62)) + 1)];   // room to the right of the last candle for the names of the levels
     const key = coin + '|' + tf;
     if (VW.key !== key) { VW.key = key; VW.a = def[0]; VW.b = def[1]; VW.auto = true; }
     else if (VW.cw && VW.cw !== cw) VW.a = VW.b - (VW.b - VW.a) * cw / VW.cw;   // wider chart = more candles, not fatter candles
@@ -510,27 +517,21 @@
     const gA = layer(0), svgB = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'back').attr('aria-hidden', 'true'), gB = layer(1);
     let COL = {};
     const colors = () => { const q = el('i'); q.style.display = 'none'; box.appendChild(q); const get = (v) => { q.style.color = `var(${v})`; return getComputedStyle(q).color; };
-      COL = { up: get('--up'), dn: get('--dn'), edge: get('--edge'), panel: get('--panel') }; q.remove(); };
+      COL = { up: get('--up'), dn: get('--dn'), edge: get('--edge'), panel: get('--panel'), mute: get('--mute'), line: get('--line'), hot: get('--hot'), '--lv': get('--lv'), '--lvw': get('--lvw'), '--lvm': get('--lvm'), '--lvc': get('--lvc'), f: getComputedStyle(box).fontFamily }; q.remove(); };
     colors();
     const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'front');
     const uid = 'c' + Math.random().toString(36).slice(2, 7);
     const defs = svg.append('defs');
     defs.append('clipPath').attr('id', uid + 'p').append('rect').attr('width', cw).attr('height', pBot);
-    defs.append('clipPath').attr('id', uid + 'v').append('rect').attr('y', pBot).attr('width', cw).attr('height', H - mb - pBot);
-    defs.append('clipPath').attr('id', uid + 's').append('rect').attr('y', H - mb).attr('width', cw).attr('height', sH + 1);
     svg.append('rect').attr('width', W).attr('height', H).style('fill', 'transparent');
-    const gLs = svg.append('g');
     const gVp = svgB.append('g').attr('clip-path', `url(#${uid}p)`);   // volume profile bars sit behind the candles
     const gDraw = svg.append('g').attr('clip-path', `url(#${uid}p)`);
-    const gAxY = svg.append('g').attr('class', 'axy');
-    const gAxX = svg.append('g').attr('transform', `translate(0,${H - mb + sH})`);
-    const gSes = svg.append('g').attr('clip-path', `url(#${uid}s)`);
     svg.append('line').attr('x1', 0).attr('x2', cw).attr('y1', pBot + 3).attr('y2', pBot + 3).attr('class', 'sep');
     if (lsH) svg.append('line').attr('x1', 0).attr('x2', cw).attr('y1', lsBot + 4).attr('y2', lsBot + 4).attr('class', 'sep');
     const lsLab = lsH ? svg.append('text').attr('x', 6).attr('y', pBot + 16).attr('class', 'lslab') : null;
     svg.append('line').attr('x1', cw).attr('x2', cw).attr('y1', 0).attr('y2', H - mb).attr('class', 'sep');
     if (mw) {   // name of the strip, and the line shown while its width is being dragged
-      const g = svg.append('g').attr('class', 'stripl').attr('transform', `translate(${cw + ax + mw / 2},${pBot + 16})`); g.append('text').attr('text-anchor', 'middle').text('強平'); g.append('text').attr('text-anchor', 'middle').attr('y', 14).text('↔');
+      const g = svg.append('g').attr('class', 'stripl').attr('transform', `translate(${cw + ax + mw / 2},${pBot + 16})`); g.append('text').attr('text-anchor', 'middle').text('強平');
     }
     const stripG = svg.append('line').attr('y1', 0).attr('y2', H - mb).attr('class', 'stripg').style('display', 'none');
     const gNow = svg.append('g');
@@ -542,8 +543,8 @@
     pl.append('rect').attr('x', cw + 1).attr('width', ax - 2).attr('height', 18).attr('rx', 3).attr('class', 'crbg');
     const plt = pl.append('text').attr('x', cw + ax / 2).attr('y', 13).attr('text-anchor', 'middle').attr('class', 'crtx');
     const tlg = gX.append('g');
-    tlg.append('rect').attr('x', -56).attr('y', H - mb + sH + 2).attr('width', 112).attr('height', 18).attr('rx', 3).attr('class', 'crbg');
-    const tlt = tlg.append('text').attr('y', H - mb + sH + 15).attr('text-anchor', 'middle').attr('class', 'crtx');
+    tlg.append('rect').attr('x', -56).attr('y', H - mb + 2).attr('width', 112).attr('height', 18).attr('rx', 3).attr('class', 'crbg');
+    const tlt = tlg.append('text').attr('y', H - mb + 15).attr('text-anchor', 'middle').attr('class', 'crtx');
     const hmax = d3.max(heat, (d) => Math.max(d.l, d.s)) || 1;
     const heatK = heat.filter((d) => Math.max(d.l, d.s) >= hmax * 0.15);
     const rmax = d3.max(real, (d) => d.u) || 1;
@@ -590,8 +591,12 @@
       gB.canvas.style.display = svgB.node().style.display = two ? 'block' : 'none';
       clear(gA); if (two) clear(gB);
       clip(g1, 0, 0, cw, pBot, () => {
-        g1.fillStyle = COL.edge; for (const v of yt) g1.fillRect(0, sn(Y(v)), cw, Math.max(px1, 1));
-        for (const q of lvShow()) { const y = Y(q.p), x1 = Math.max(0, X(q.t)), x2 = q.end ? Math.min(cw, X(q.end)) : cw; if (y < mt || y > pBot || x2 <= x1) continue; g1.save(); g1.strokeStyle = q.c; g1.globalAlpha = q.end ? 0.4 : 0.9; g1.lineWidth = 1; g1.setLineDash(q.day ? [6, 4] : [2, 3]); g1.beginPath(); g1.moveTo(x1, sn(y)); g1.lineTo(x2, sn(y)); g1.stroke(); g1.restore(); }
+        sesN = drawSes(g1);
+        g1.globalAlpha = 0.6; g1.fillStyle = COL.edge; for (const v of yt) g1.fillRect(0, sn(Y(v)), cw, Math.max(px1, 1));
+        for (const q of lvShow()) {
+          const y = Y(q.p), x2 = q.end ? Math.min(cw, X(q.end)) : lineEnd(), x1 = Math.max(0, Math.min(X(q.t), x2 - (q.end ? 0 : 16))); if (y < mt || y > pBot || x2 <= x1) continue;
+          g1.save(); g1.strokeStyle = COL[q.c]; g1.globalAlpha = q.end ? 0.35 : 0.85; g1.lineWidth = 1; g1.setLineDash(q.dash ? [6, 5] : [1.2, 2.8]); g1.beginPath(); g1.moveTo(x1, sn(y)); g1.lineTo(x2, sn(y)); g1.stroke(); g1.restore();
+        }
         for (const d of heatK) {
           const x = X(d.t), w = Math.max(1, 36e5 / bw); if (x + w < 0 || x > cw) continue;
           const y = Y(d.p * 1.0025), h = Math.max(1, Y(d.p / 1.0025) - y); if (y > pBot || y + h < 0) continue;
@@ -626,22 +631,42 @@
     };
     // time left until this candle closes
     const left = () => { const L = cd[cd.length - 1], r = Math.floor((L.t + bar - Date.now()) / 1000); if (r < 0 || r > bar / 1000) return null; const h = Math.floor(r / 3600), m = Math.floor(r % 3600 / 60); return h ? pad(h) + ':' + pad(m) + ':' + pad(r % 60) : pad(m) + ':' + pad(r % 60); };
-    let nowH = 18; const cdT = setInterval(() => { if (!svg.node().isConnected) { clearInterval(cdT); return; } const e = gNow.select('.nowcd'), v = left(); if (!e.empty() && v) e.text(v); }, 1000);
-    let LV = { day: [], ses: [] }, lvK = '', BIG = [], bigK = '';
+    let nowH = 18, nowK = '', sesN = 0; const cdT = setInterval(() => { if (!svg.node().isConnected) { clearInterval(cdT); return; } const e = gNow.select('.nowcd'), v = left(); if (!e.empty() && v) e.text(v); }, 1000);
+    let LV = { day: [], ses: [], ny: [] }, lvK = '', BIG = [], bigK = '';
     const getLv = () => {
       const dr = S.wml && window.RADAR_1d ? window.RADAR_1d(coin) : null, dk = dr ? dr.at + '|' + dr.length + '|' + Math.floor(Date.now() / DAY) : ''; if (dk !== bigK) { bigK = dk; BIG = dr ? bigLevels(dr, Date.now()) : []; }
-      if (!S.lvl && !S.slv || tf === '1d') return LV = { day: [], ses: [] };
-      const rows = window.RADAR_15m ? window.RADAR_15m(coin) : D.candles.filter((r) => r.sym === coin && r.tf === '15m').map((r) => ({ t: n(r.t), h: n(r.h), l: n(r.l) })).sort((a, b) => a.t - b.t);
+      if (!S.lvl && !S.slv && !S.nyl || tf === '1d') return LV = { day: [], ses: [], ny: [] };
+      const rows = window.RADAR_15m ? window.RADAR_15m(coin) : D.candles.filter((r) => r.sym === coin && r.tf === '15m').map((r) => ({ t: n(r.t), o: n(r.o), h: n(r.h), l: n(r.l) })).sort((a, b) => a.t - b.t);
       if (!rows || !rows.length) return LV; const now = Date.now(), k = rows.length + '|' + rows[rows.length - 1].t + '|' + rows.at + '|' + px + '|' + Math.floor(now / 6e4); if (k !== lvK) { lvK = k; LV = levels(rows, px, now); } return LV;
     };
-    const lvShow = () => [...(S.lvl ? LV.day : []), ...(S.wml ? BIG : []), ...(S.slv ? LV.ses : [])];
-    const drawSes = () => {
-      gSes.selectAll('*').remove(); if (!sH) return;
-      for (let d = Math.floor(VW.a / DAY) * DAY - DAY; d <= VW.b; d += DAY) for (const q of sesOf(d)) {
-        const x1 = Math.max(0, zx(q.a)), x2 = Math.min(cw, zx(q.b)), w = x2 - x1; if (w < 1) continue; const [nm, c] = SES[q.i], y = H - mb + 2;
-        gSes.append('rect').attr('x', x1).attr('y', y).attr('width', Math.max(1.5, w - 1)).attr('height', 12).attr('rx', 2.5).style('fill', c).attr('class', 'sesb');
-        if (w >= 9.5) gSes.append('text').attr('x', x1 + w / 2 - 0.5).attr('y', y + 9.6).attr('text-anchor', 'middle').attr('class', 'sest').style('fill', c).text(w >= 26 ? nm : nm[0]);
+    const lvShow = () => [...(S.lvl ? LV.day : []), ...(S.wml ? BIG : []), ...(S.nyl && bar <= 36e5 ? LV.ny : []), ...(S.slv ? LV.ses : [])];
+    const lineEnd = () => Math.min(cw, zx(lastT + bar));
+    // numbers, time axis, session ribbon and ratio lines are painted too: rebuilding them as page elements on every frame made phones stutter
+    const type = (g, size, w, col, al) => { g.font = `${w} ${size}px ${COL.f}`; g.fillStyle = col; g.textAlign = al; };
+    // each session as a pale box from its lowest to its highest price, behind the candles; only where the candles cover it exactly
+    const drawSes = (g) => {
+      let k = 0; if (!S.sess || bar > 36e5) return k; const src = bar <= 9e5 ? cd : window.RADAR_15m ? window.RADAR_15m(coin) : null; if (!src || !src.length) return k;
+      type(g, 9, 600, COL.mute, 'left'); const ly = lvShow().map((q) => zy(q.p));
+      for (let d = Math.floor(VW.a / DAY) * DAY - DAY; d <= VW.b + DAY; d += DAY) for (const q of sesOf(d)) {
+        if (q.b < VW.a || q.a > VW.b || src[0].t > q.a) continue; let hi = -Infinity, lo = Infinity, e = 0;
+        for (let i = ixAt(src, q.a); i < src.length && src[i].t < q.b; i++) { const r = src[i]; if (r.h > hi) hi = r.h; if (r.l < lo) lo = r.l; e = r.t; }
+        if (!e) continue; const x = zx(q.a), w = zx(Math.min(q.b, Math.max(e, lastT) + (bar < 9e5 ? bar : 9e5))) - x, y = zy(hi), h = Math.max(2, zy(lo) - y), [nm, c] = SES[q.i]; k++;
+        g.fillStyle = g.strokeStyle = c; g.globalAlpha = 0.13; g.fillRect(x, y, w, h); g.globalAlpha = 0.4; g.lineWidth = 1; g.strokeRect(x, y, w, h);
+        if (w >= nm.length * 6 + 4) { const ok = [y - 4, y + h + 11, y + 11].find((v) => v > mt + 8 && v < pBot - 2 && !ly.some((l) => l > v - 10 && l < v + 3)); if (ok) { g.globalAlpha = 0.8; g.fillText(nm, x + 2, ok); } }
       }
+      g.globalAlpha = 1; return k;
+    };
+    const drawAx = (g, yt, busy) => {
+      const out = []; g.save(); type(g, 11, 400, COL.mute, 'left');
+      for (const v of yt) { const y = zy(v); if (busy.some((b) => Math.abs(b - y) < 16)) continue; const t = fp(v); g.fillText(t, cw + 6, y + 3.6); out.push({ x: cw + 6, y, t }); }
+      // time axis: the first tick and every new day show the date
+      let prev = null; g.textAlign = 'center'; const y0 = H - mb;
+      for (const d of zx.ticks(Math.max(3, Math.floor(cw / (phone ? 62 : 74))))) {
+        const day = d.getMonth() * 32 + d.getDate(), l = ftick(+d, tf), t = prev === null && !l.includes('/') && tf !== '1d' ? (d.getMonth() + 1) + '/' + d.getDate() + ' ' + l : l; prev = day;
+        const x = zx(d), w = t.length * 3; if (x < w || x > cw + ax - w) continue;
+        g.fillStyle = COL.line; g.fillRect(Math.round(x * dpr) / dpr, y0, 1, 4); g.fillStyle = COL.mute; g.fillText(t, x, y0 + 15);
+      }
+      g.restore(); return out;
     };
     const draw = () => {
       const more = fit();
@@ -650,28 +675,23 @@
       const [ya, yb] = zy.domain();
       const yt = zy.ticks(Math.max(5, Math.floor((pBot - mt) / 42)));
       paint(ya, yb, yt);
-      gAxY.attr('transform', `translate(${cw},0)`).call(d3.axisRight(zy).tickValues(yt).tickFormat(fp).tickSize(0));
-      gAxY.selectAll('.tick text').attr('x', 6);
-      // time axis: more ticks; the first tick and every new day show the date
-      let prevDay = null;
-      gAxX.call(d3.axisBottom(zx).ticks(Math.max(3, Math.floor(cw / (phone ? 62 : 74)))).tickFormat((d) => {
-        const dd = new Date(+d), day = dd.toDateString(), lab = ftick(+d, tf);
-        const out = prevDay === null && !lab.includes('/') && tf !== '1d' ? (dd.getMonth() + 1) + '/' + dd.getDate() + ' ' + lab : lab;
-        prevDay = day; return out; }).tickSize(4));
-      gAxX.selectAll('.tick text').attr('y', 7); gAxX.selectAll('.tick').each(function (d) { const x = zx(d), w = this.querySelector('text').textContent.length * 3; this.style.display = x < w || x > cw + ax - w ? 'none' : ''; });
-      drawSes();
-      drawLs();
-      drawShapes();
-      gNow.selectAll('*').remove();
-      if (px >= ya && px <= yb) {
-        const L = cd[cd.length - 1], g = gNow.append('g').attr('class', 'nowg ' + (L.c >= L.o ? 'u' : 'd')), y = zy(px), cdn = L.live && left() != null, h = cdn ? 30 : 18;
-        g.append('line').attr('x1', 0).attr('x2', cw + ax).attr('y1', y).attr('y2', y).attr('class', 'now');
-        g.append('rect').attr('x', cw + 1).attr('y', y - 9).attr('width', ax - 2).attr('height', h).attr('rx', 4).attr('class', 'nowbg');
-        g.append('text').attr('x', cw + ax / 2).attr('y', y + 4).attr('text-anchor', 'middle').attr('class', 'nowtx').text(fp(px));
-        if (cdn) g.append('text').attr('x', cw + ax / 2).attr('y', y + 16.5).attr('text-anchor', 'middle').attr('class', 'nowcd').text(left());
+      const g = DR.list.some((d) => d.type === 'vp') ? gB : gA, ses = sesN;
+      drawLs(g);
+      drawShapes(g);
+      const on = px >= ya && px <= yb; gNow.style('display', on ? null : 'none');
+      if (on) {
+        const L = cd[cd.length - 1], cdn = L.live && left() != null, h = cdn ? 30 : 18, k = (L.c >= L.o ? 'u' : 'd') + h + fp(px);
+        gNow.attr('transform', `translate(0,${zy(px)})`);
+        if (k !== nowK) {
+          nowK = k; gNow.selectAll('*').remove(); const q = gNow.append('g').attr('class', 'nowg ' + k[0]);
+          q.append('line').attr('x1', 0).attr('x2', cw).attr('class', 'now');
+          q.append('rect').attr('x', cw + 1).attr('y', -9).attr('width', ax - 2).attr('height', h).attr('rx', 4).attr('class', 'nowbg');
+          q.append('text').attr('x', cw + ax / 2).attr('y', 4).attr('text-anchor', 'middle').attr('class', 'nowtx').text(fp(px));
+          if (cdn) q.append('text').attr('x', cw + ax / 2).attr('y', 16.5).attr('text-anchor', 'middle').attr('class', 'nowcd').text(left());
+        }
         nowH = h;
       }
-      layoutAx(px >= ya && px <= yb ? zy(px) : null);
+      CH.stats.ax = drawAx(g, yt, layoutAx(on ? zy(px) : null)); CH.stats.ses = ses;
       return more;
     };
     // one repaint per screen frame, no matter how many finger moves arrive in between
@@ -700,23 +720,21 @@
     drLoad(coin); drUI();
     // ---- long/short ratio pane (top traders' positions vs all accounts) ----
     const lsAt = (t) => { let r = null; for (const d of lsr) { if (d.t <= t) r = d; else break; } return r; };
-    const lsText = (r) => { if (!lsLab) return; lsLab.selectAll('*').remove(); if (!r) return;
+    let lsK = ''; const lsText = (r) => { if (!lsLab) return; const k = r ? r.p + '|' + r.a : ''; if (k === lsK) return; lsK = k; lsLab.selectAll('*').remove(); if (!r) return;
       lsLab.append('tspan').text('多空比 '); lsLab.append('tspan').attr('class', 'lsp').text('大戶持倉 ' + (isFinite(r.p) ? r.p.toFixed(2) : '—'));
       lsLab.append('tspan').text('　'); lsLab.append('tspan').attr('class', 'lsa').text('全體帳戶 ' + (isFinite(r.a) ? r.a.toFixed(2) : '—')); };
-    const drawLs = () => {
-      gLs.selectAll('*').remove(); if (!lsH) return;
+    const drawLs = (g) => {
+      if (!lsH) return;
       const a = VW.a, b = VW.b, vis = lsr.filter((d) => d.t >= a - 36e5 && d.t <= b + 36e5);
-      const vals = vis.flatMap((d) => [d.a, d.p]).filter(isFinite);
-      if (!vals.length) { lsText(null); return; }
-      let lo = d3.min(vals), hi = d3.max(vals); const pd = (hi - lo) * 0.12 || 0.05; yl.domain([lo - pd, hi + pd]);
-      const g = gLs.append('g').attr('clip-path', `url(#${uid}v)`);
-      if (yl.domain()[0] < 1 && yl.domain()[1] > 1) g.append('line').attr('x1', 0).attr('x2', cw).attr('y1', yl(1)).attr('y2', yl(1)).attr('class', 'lsone');
-      const ln = (k) => d3.line().defined((d) => isFinite(d[k])).x((d) => zx(d.t)).y((d) => yl(d[k]));
-      g.append('path').attr('d', ln('a')(vis)).attr('class', 'lsa');
-      g.append('path').attr('d', ln('p')(vis)).attr('class', 'lsp');
-      const tk = yl.ticks(2).filter((v, i, z) => !i || Math.abs(yl(v) - yl(z[i - 1])) >= 12);
-      gLs.selectAll('text.lst').data(tk).join('text').attr('class', 'lst').attr('x', cw + 6).attr('y', (d) => yl(d) + 4).text((d) => d.toFixed(2));
-      lsText(vis[vis.length - 1]);
+      let lo = Infinity, hi = -Infinity; for (const d of vis) for (const v of [d.a, d.p]) if (isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (lo > hi) { lsText(null); return; }
+      const pd = (hi - lo) * 0.12 || 0.05; yl.domain([lo - pd, hi + pd]);
+      g.save(); g.beginPath(); g.rect(0, pBot, cw, H - mb - pBot); g.clip(); g.lineJoin = 'round';
+      if (yl.domain()[0] < 1 && yl.domain()[1] > 1) { g.globalAlpha = 0.6; g.strokeStyle = COL.mute; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(0, yl(1)); g.lineTo(cw, yl(1)); g.stroke(); g.setLineDash([]); }
+      for (const [k, c, w, al] of [['a', '#7fb0e8', 1.3, 0.9], ['p', COL.hot, 1.5, 1]]) { g.globalAlpha = al; g.strokeStyle = c; g.lineWidth = w; g.beginPath(); let on = false; for (const d of vis) { if (!isFinite(d[k])) { on = false; continue; } if (on) g.lineTo(zx(d.t), yl(d[k])); else { g.moveTo(zx(d.t), yl(d[k])); on = true; } } g.stroke(); }
+      g.restore(); g.save(); type(g, 10, 400, COL.mute, 'left');
+      for (const v of yl.ticks(2).filter((v, i, z) => !i || Math.abs(yl(v) - yl(z[i - 1])) >= 12)) g.fillText(v.toFixed(2), cw + 6, yl(v) + 4);
+      g.restore(); lsText(vis[vis.length - 1]);
     };
     const tX = (t) => zx(t), pY = (p) => zy(p);
     // fixed-range volume profile: spread each candle's volume over its high-low range, split by candle colour
@@ -743,12 +761,12 @@
     // rank 0 = selected shape, 1 = horizontal line / entry price, 2+ = others (dropped when there is no room nearby)
     let axT = [], labT = [];
     const GAP = 18;
-    const axLab = (p, col, rank) => { const y = pY(p); if (y >= mt && y <= pBot) axT.push({ y0: y, t: fp(+(+p).toPrecision(6)), col, rank }); };
+    const axLab = (p, col, rank) => { if (rank > 1 && !S.tags) return; const y = pY(p); if (y >= mt && y <= pBot) axT.push({ y0: y, t: fp(+(+p).toPrecision(6)), col, rank }); };
     // keep the price order, at least GAP apart, inside [lo, hi], each as close as possible to its own price
-    const spread = (it, lo, hi) => {
-      const n = it.length; if (!n) return true; if ((n - 1) * GAP > hi - lo) return false; const bl = [];
-      it.forEach((g, k) => { bl.push([g.y0 - k * GAP, 1]); while (bl.length > 1 && bl[bl.length - 2][0] / bl[bl.length - 2][1] > bl[bl.length - 1][0] / bl[bl.length - 1][1]) { const q = bl.pop(), r = bl[bl.length - 1]; r[0] += q[0]; r[1] += q[1]; } });
-      let k = 0; for (const [a, c] of bl) for (let m = 0; m < c; m++, k++) it[k].ny = Math.max(lo, Math.min(hi - (n - 1) * GAP, a / c)) + k * GAP; return true;
+    const spread = (it, lo, hi, G = GAP) => {
+      const n = it.length; if (!n) return true; if ((n - 1) * G > hi - lo) return false; const bl = [];
+      it.forEach((g, k) => { bl.push([g.y0 - k * G, 1]); while (bl.length > 1 && bl[bl.length - 2][0] / bl[bl.length - 2][1] > bl[bl.length - 1][0] / bl[bl.length - 1][1]) { const q = bl.pop(), r = bl[bl.length - 1]; r[0] += q[0]; r[1] += q[1]; } });
+      let k = 0; for (const [a, c] of bl) for (let m = 0; m < c; m++, k++) it[k].ny = Math.max(lo, Math.min(hi - (n - 1) * G, a / c)) + k * G; return true;
     };
     const layoutAx = (yn) => {
       let ok = []; const pin = yn != null && yn >= mt - GAP && yn <= pBot + GAP;
@@ -768,18 +786,18 @@
       }
       // grid numbers step aside for the tags
       const busy = ok.map((g) => g.y); if (pin) { busy.push(yn); if (nowH > 18) busy.push(yn + 12); }
-      gAxY.selectAll('.tick').each(function (v) { const y = zy(v); this.style.display = busy.some((b) => Math.abs(b - y) < 16) ? 'none' : ''; });
+      return busy;
     };
     // text written on the chart next to a shape: tries each spot in turn, and is left out if every spot is taken
     const lab = (rank, spots, t, cl, col, clear) => labT.push({ rank, spots, t, cl, col, clear });
     const onCandle = (r) => vis.some((d) => { const x = tX(d.t + bar / 2), w = tX(bar) - tX(0); return x + w / 2 > r[0] - 1 && x - w / 2 < r[2] + 1 && pY(d.h) < r[3] + 1 && pY(d.l) > r[1] - 1; });
     const layoutLab = () => {
-      const used = [];
+      const used = [], hy = DR.list.filter((d) => d.type === 'h').map((d) => pY(d.p1));
       for (const g of labT.sort((a, b) => a.rank - b.rank)) {
         const w = [...g.t].reduce((q, ch) => q + (ch.charCodeAt(0) > 255 ? 10.8 : /[A-Z]/.test(ch) ? 7.6 : 6.2), 0), chip = /ptg/.test(g.cl);
         for (const [x0, y, end] of g.spots) {
           const wide = w + (chip ? 12 : 0), x = Math.max(2, Math.min(cw - wide - 2, end ? x0 - wide : x0)), r = chip ? [x, y - 12, x + wide, y + 4] : [x, y - 10, x + wide, y + 3];
-          if (r[1] < 0 || r[3] > pBot || used.some((q) => q[0] < r[2] + 3 && q[2] > r[0] - 3 && q[1] < r[3] && q[3] > r[1]) || g.clear && onCandle(r)) continue;
+          if (r[1] < 0 || r[3] > pBot || used.some((q) => q[0] < r[2] + 3 && q[2] > r[0] - 3 && q[1] < r[3] && q[3] > r[1]) || g.clear && (hy.some((q) => q > r[1] - 1 && q < r[3] + 1) || onCandle(r))) continue;
           used.push(r);
           if (chip) { const e = gDraw.append('g').attr('class', g.cl).attr('transform', `translate(${x},${y - 12})`); e.append('rect').attr('width', wide).attr('height', 16).attr('rx', 5); e.append('text').attr('x', 6).attr('y', 11.8).attr('class', 'ptx').text(g.t); }
           else gDraw.append('text').attr('x', x).attr('y', y).attr('class', g.cl).style('fill', g.col).text(g.t);
@@ -827,11 +845,19 @@
       if (sel) { axLab(d.tp, 'var(--up)', 0); axLab(d.sl, 'var(--dn)', 0); }
       axLab(d.p1, 'var(--ink)', sel ? 0 : 1);
     };
-    const drawShapes = () => {
+    const drawShapes = (g) => {
       gDraw.selectAll('*').remove(); gVp.selectAll('*').remove(); gDrAx.selectAll('*').remove(); axT = []; labT = [];
       for (const d of DR.list) {
         const sel = d.id === DR.sel, cls = 'dr' + (sel ? ' sel' : ''), rk = sel ? 0 : 3, col = colOf(d);
         const L = (sel2) => { sel2.style('stroke', col); if (STYLED.includes(d.type)) sel2.style('stroke-width', [1, 1.6, 2.6, 4][(d.w || 2) - 1] + (sel ? 0.8 : 0)).style('stroke-dasharray', d.ds ? '7 5' : null); return sel2; };
+        if (!sel && (d.type === 'h' || d.type === 'trend' || d.type === 'ray' || d.type === 'rect')) {   // plain lines and boxes: painted; only the selected one is a page element
+          const x1 = tX(d.t1), y1 = pY(d.p1), x2 = tX(d.t2), y2 = pY(d.p2); g.save(); g.beginPath(); g.rect(0, 0, cw, pBot); g.clip(); g.strokeStyle = col; g.lineWidth = [1, 1.6, 2.6, 4][(d.w || 2) - 1]; g.lineCap = 'round'; if (d.ds) { g.setLineDash([7, 5]); g.lineCap = 'butt'; } g.beginPath();
+          if (d.type === 'h') { g.moveTo(0, y1); g.lineTo(cw, y1); axLab(d.p1, col, 1); }
+          else if (d.type === 'rect') { g.rect(Math.min(x1, x2), Math.min(y1, y2), Math.max(1, Math.abs(x2 - x1)), Math.max(1, Math.abs(y2 - y1))); g.globalAlpha = 0.12; g.fillStyle = col; g.fill(); g.globalAlpha = 1; axLab(d.p1, col, rk); axLab(d.p2, col, rk); }
+          else if (d.type === 'trend') { g.moveTo(x1, y1); g.lineTo(x2, y2); axLab(d.p1, col, rk); axLab(d.p2, col, rk); }
+          else { const k = x2 !== x1 ? (y2 - y1) / (x2 - x1) : 0, xe = x2 >= x1 ? cw + 5 : -5; g.moveTo(x1, y1); g.lineTo(xe, x2 !== x1 ? y1 + k * (xe - x1) : y2); if (xe > cw) axLab(zy.invert(y1 + k * (cw - x1)), col, 2); }
+          g.stroke(); g.restore(); continue;
+        }
         if (d.type === 'vp') {
           const v = vpCalc(d); const xa = tX(Math.min(d.t1, d.t2)), xb = tX(Math.max(d.t1, d.t2)) + 1;
           if (!v) continue;
@@ -890,14 +916,18 @@
           if (sel) [[d.t1, d.p1], [d.t2, d.p2], [d.t1, d.p2], [d.t2, d.p1]].forEach(([t, p]) => gDraw.append('circle').attr('cx', tX(t)).attr('cy', pY(p)).attr('r', 6).attr('class', 'drh'));
         }
       }
+      const xe = lineEnd(), rkOf = (q) => (q.day ? (q.c === LVW ? 1.4 : q.n === 'HOD' ? 1.2 : 1.1) : q.dash ? 1.3 : 1.8);
+      // names in a tidy column in price order; if they do not fit near their lines, the least important one goes first
+      let col = null; if (xe + 60 <= cw) { col = lvShow().filter((q) => !q.end && pY(q.p) >= mt && pY(q.p) <= pBot).map((q) => ({ q, y0: pY(q.p), rank: rkOf(q) })).sort((a, b) => a.y0 - b.y0); while (col.length && (!spread(col, mt + 6, pBot - 4, 13) || col.some((g) => Math.abs(g.ny - g.y0) > 24))) col.splice(col.indexOf(d3.greatest(col, (g) => g.rank)), 1); }
       for (const q of lvShow()) {
-        if (q.end) continue; const y = pY(q.p), x0 = Math.max(0, tX(q.t)); if (y < mt || y > pBot || x0 > cw - 20) continue; const sp = [];
-        for (let x = cw - 3; x > x0 + 24 && sp.length < 40; x -= 14) sp.push([x, y - 3, 1], [x, y + 11, 1]);
-        const day = q.day; lab(day ? (q.n[1] === 'W' || q.n[1] === 'M' ? 1.1 : 1.2) : 1.8, sp.length ? sp : [[cw - 3, y - 3, 1], [cw - 3, y + 11, 1]], q.n, 'lvt', q.c, true); if (day) axLab(q.p, q.c, 3);
+        if (q.end) continue; const y = pY(q.p), x0 = Math.max(0, tX(q.t)); if (y < mt || y > pBot || xe < 20) continue; const sp = [];
+        if (col) { const e = col.find((g) => g.q === q); if (e) for (const o of [0, -6, 6, -12, 12]) sp.push([xe + 7, e.ny + 3.5 + o]); }
+        else for (let x = cw - 3; x > x0 + 24 && sp.length < 40; x -= 14) sp.push([x, y - 3, 1], [x, y + 11, 1]);
+        if (sp.length) lab(rkOf(q), sp, q.n, 'lvt', `var(${q.c})`, true); if (q.day) axLab(q.p, `var(${q.c})`, 3);
       }
       // levels outside the picture: the nearest one above and below, written at the edge with an arrow
-      const far = lvShow().filter((q) => q.day), up = d3.least(far.filter((q) => pY(q.p) < mt), (q) => q.p), dn = d3.greatest(far.filter((q) => pY(q.p) > pBot), (q) => q.p);
-      for (const [q, y, a] of [[up, mt + 8, '↑ '], [dn, pBot - 5, '↓ ']]) if (q) { const sp = []; for (let x = cw - 4; x > 100 && sp.length < 14; x -= 24) sp.push([x, y, 1]); lab(1.9, sp, a + q.n + ' ' + fp(+q.p.toPrecision(6)), 'lvt', q.c, true); }
+      const far = S.tags ? lvShow().filter((q) => q.day) : [], up = d3.least(far.filter((q) => pY(q.p) < mt), (q) => q.p), dn = d3.greatest(far.filter((q) => pY(q.p) > pBot), (q) => q.p);
+      for (const [q, y, a] of [[up, mt + 8, '↑ '], [dn, pBot - 5, '↓ ']]) if (q) { const sp = []; for (let x = cw - 4; x > 100 && sp.length < 14; x -= 24) sp.push([x, y, 1]); lab(1.9, sp, a + q.n + ' ' + fp(+q.p.toPrecision(6)), 'lvt', `var(${q.c})`, true); }
       if (S.hl && vis.length > 3) {   // highest and lowest price on screen, like trading terminals show
         const mid = (d) => tX(d.t + bar / 2), a = d3.greatest(vis, (d) => d.h), b = d3.least(vis, (d) => d.l);
         for (const [d, v, below] of [[a, a.h, 0], [b, b.l, 1]]) { const x = mid(d), y = pY(v) + (below ? 11 : -3); if (x > 0 && x < cw) lab(1.5, x > cw / 2 ? [[x - 5, y, 1], [x + 5, y]] : [[x + 5, y], [x - 5, y, 1]], fp(v), 'hltx', x > cw / 2 ? 'var(--mute)' : 'var(--mute)'); }
