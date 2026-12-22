@@ -1,0 +1,25 @@
+name: 巡邏（更新停了就重新啟動）
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: watchdog
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          W: repos/${{ github.repository }}/actions
+        run: |
+          # GitHub 會把 60 天沒有更新的公開 repo 排程停掉；每次順手把自己重新啟用
+          gh api -X PUT "$W/workflows/watchdog.yml/enable" || true
+          last=$(gh api "$W/workflows/update.yml/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].created_at // "2000-01-01T00:00:00Z"')
+          age=$(( ($(date +%s) - $(date -d "$last" +%s)) / 60 )); echo "上一輪是 $age 分鐘前開始的"
+          if [ "$age" -ge 18 ]; then gh api -X POST "$W/workflows/update.yml/dispatches" -f ref=main; echo "接力斷了，已重新啟動"; fi
