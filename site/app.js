@@ -468,7 +468,7 @@
   const nyOff = (t) => { const y = new Date(t).getUTCFullYear(), sun = (m, n) => { const d = new Date(Date.UTC(y, m, 1)); return Date.UTC(y, m, 1 + (7 - d.getUTCDay()) % 7 + 7 * (n - 1)); }; return t >= sun(2, 2) + 7 * 36e5 && t < sun(10, 1) + 6 * 36e5 ? -4 : -5; };
   const LVC = '--lv', LVW = '--lvw';   // colour names, so both the light and the dark theme fit
   const DAY = 864e5, SES = [['ASIA', '#4f86e0'], ['LDN', '#d99a3d'], ['NY AM', '#3fae7c'], ['NY PM', '#9a7be0']];
-  // sessions of the UTC day that starts at D (weekdays only): Asia 08-10 Taipei; London 02-05, New York 07-10, afternoon 13:30-16 New York time
+  // sessions of the UTC day that starts at D (weekdays only): Asia 20-24 (evening before), London 02-05, New York 07-10, afternoon 13:30-16 New York time
   const sesOf = (D) => { const w = new Date(D).getUTCDay(); if (!w || w === 6) return []; const o = nyOff(D + 12 * 36e5); return [[-4 - o, -o], [2 - o, 5 - o], [9.5 - o, 11 - o], [13.5 - o, 16 - o]].map(([a, b], i) => ({ i, a: D + a * 36e5, b: D + b * 36e5 })); };
   // previous week (Monday to Sunday) and previous calendar month, from daily candles that start 00:00 UTC
   const bigLevels = (rows, now) => {
