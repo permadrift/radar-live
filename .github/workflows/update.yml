@@ -1,4 +1,4 @@
-name: 更新盤面雷達
+name: 更新 Permadrift Radar
 on:
   schedule:
     - cron: '4,19,34,49 * * * *'

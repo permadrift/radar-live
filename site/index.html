@@ -5,10 +5,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://www.okx.com wss://ws.okx.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>盤面雷達</title>
+<title>Permadrift Radar</title>
 <meta name="description" content="加密貨幣強平地圖、即時 K 線、多時區訊號與觀察名單（OKX 公開行情）">
 <script src="boot.js"></script>
-<meta name="claude:search" content="加密貨幣盤面雷達：每小時更新的觀察名單、可拖曳縮放的強平地圖與 K 線、5 分鐘到日線的多時區訊號、實際強平排行。點幣種看圖、收藏常看的幣、用篩選按鈕整理清單。深色交易終端風格，手機底部分頁操作。">
+<meta name="claude:search" content="Permadrift Radar 加密貨幣盤面：每小時更新的觀察名單、可拖曳縮放的強平地圖與 K 線、5 分鐘到日線的多時區訊號、實際強平排行。點幣種看圖、收藏常看的幣、用篩選按鈕整理清單。深色交易終端風格，手機底部分頁操作。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
@@ -308,6 +308,8 @@ body.chartfull .chartpanel .pal{position:absolute;z-index:5;left:10px;right:10px
  body.chartfull .chartpanel .pal{left:62px;right:auto;top:46px;width:min(420px,70vw);max-height:calc(100% - 56px)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.brand span{display:flex;flex-direction:column;gap:3px;line-height:1}.brand small{font:600 9px/1 var(--fh);letter-spacing:.2em;color:#b99a68}
+:root[data-mode="day"] .brand small{color:#80622f}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
@@ -316,7 +318,7 @@ body.chartfull .chartpanel .pal{position:absolute;z-index:5;left:10px;right:10px
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="盤面雷達">
+<meta name="apple-mobile-web-app-title" content="Radar">
 <style>
 .livebadge{display:inline-flex;align-items:center;gap:6px;margin-left:auto;margin-right:10px;padding:4px 10px;border-radius:999px;border:1px solid var(--edge);font-size:12px;color:var(--mute)}
 .livebadge i{width:8px;height:8px;border-radius:50%;background:var(--mute)}
@@ -325,12 +327,12 @@ body.chartfull .chartpanel .pal{position:absolute;z-index:5;left:10px;right:10px
 .livebadge+.asof{margin-left:0}
 .install ol{margin:6px 0 10px;padding-left:20px}.install li{margin:4px 0}.install h4{margin:12px 0 2px;font:700 15px var(--fh)}
 @media(max-width:600px){.livebadge{padding:6px;margin-right:6px;border:0}.livebadge b{display:none}.livebadge i{width:9px;height:9px}}
-.brand{white-space:nowrap}.asof .clock{white-space:nowrap}
+.brand{white-space:nowrap}.brand img{border-radius:8px;display:block;flex:none}@media(max-width:360px){.brand small,.asof .d{display:none}.brand{font-size:17px;gap:6px}.asof{font-size:10px;white-space:nowrap}.asof .clock{font-size:11px}}@media(max-width:600px){.brand img{width:30px;height:30px}}.asof .clock{white-space:nowrap}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <div class="brand"><i aria-hidden="true"></i>盤面雷達</div>
+  <div class="brand"><img src="icons/mark.png" width="34" height="34" alt=""><span>Radar<small>PERMADRIFT</small></span></div>
   <div class="asof" id="asofbox"><b class="clock" id="clock"></b><span id="asof">載入中…</span></div>
   <button class="mode" id="mode" type="button" aria-label="切換白天／夜晚版面"><svg viewBox="0 0 24 24" id="mode-ic"></svg><span id="mode-tx">白天</span></button>
 </div></header>
@@ -422,9 +424,9 @@ body.chartfull .chartpanel .pal{position:absolute;z-index:5;left:10px;right:10px
     <p class="sub">K 線和現價每秒直接從 OKX 更新；強平地圖、熱圖、觀察名單由雲端定時重算（排程由 GitHub 決定，通常 30～80 分鐘一次，頁首會寫資料時間）。金額只算 OKX，比全市場小。回測用的是幣安資料。</p>
     <div class="info">
       <div class="panel install"><h3>放到手機、電腦桌面當 App</h3>
-        <h4>iPhone／iPad（要用 Safari 開）</h4><ol><li>按下方「分享」鈕（方框加箭頭）。</li><li>往下滑，點「加入主畫面」。</li><li>按「新增」。主畫面就會出現盤面雷達圖示，點開是全螢幕。</li></ol>
+        <h4>iPhone／iPad（要用 Safari 開）</h4><ol><li>按下方「分享」鈕（方框加箭頭）。</li><li>往下滑，點「加入主畫面」。</li><li>按「新增」。主畫面就會出現 Radar 圖示，點開是全螢幕。</li></ol>
         <h4>Android（Chrome）</h4><ol><li>按右上角「⋮」。</li><li>點「加到主畫面」或「安裝應用程式」，再按「安裝」。</li></ol>
-        <h4>電腦（Chrome 或 Edge）</h4><ol><li>網址列右邊有個「安裝」小圖示（螢幕加箭頭），點它；或從「⋮」選單找「安裝盤面雷達」／「應用程式 → 將此網站安裝為應用程式」。</li><li>裝好後桌面、開始選單都會有圖示，可以釘選到工作列。</li></ol>
+        <h4>電腦（Chrome 或 Edge）</h4><ol><li>網址列右邊有個「安裝」小圖示（螢幕加箭頭），點它；或從「⋮」選單找「安裝 Permadrift Radar」／「應用程式 → 將此網站安裝為應用程式」。</li><li>裝好後桌面、開始選單都會有圖示，可以釘選到工作列。</li></ol>
         <p class="hint">不用登入、不用 AI、電腦不用開著也能看。右上角綠點「即時」代表正在連 OKX；灰色「連線中」代表網路斷了，會自己重連。</p></div>
       <div class="panel"><h3>隱私與安全</h3><ul>
         <li>沒有帳號、沒有登入、沒有追蹤或廣告程式，不收集任何個人資料。</li>

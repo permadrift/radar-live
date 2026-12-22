@@ -1,4 +1,6 @@
-# 盤面雷達（即時網頁版）
+# Permadrift Radar
+
+加密貨幣盤面雷達（即時網頁版）。
 
 網址：見右側 About／Deployments。
 

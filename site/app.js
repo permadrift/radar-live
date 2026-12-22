@@ -1,4 +1,4 @@
-// 盤面雷達: watchlist, interactive liquidation chart, multi-timeframe grid, liquidation ranking.
+// Permadrift Radar: watchlist, interactive liquidation chart, multi-timeframe grid, liquidation ranking.
 // Data: data/*.csv written hourly by dash_feed/okx_feed.py (OKX public market data).
 {
   const RED = '#ec4647', BLUE = '#338ced';
@@ -356,7 +356,7 @@
   const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|ls|heat|dots|mag)$/;
   $('bk-out').addEventListener('click', () => {
     const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (KEEP.test(k)) o[k] = localStorage.getItem(k); }
-    const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'radar', v: 1, data: o })], { type: 'application/json' })); a.download = '盤面雷達備份.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'radar', v: 1, data: o })], { type: 'application/json' })); a.download = 'radar-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     $('bk-msg').textContent = '已下載備份檔。';
   });
   $('bk-in').addEventListener('change', async (e) => {
@@ -368,7 +368,7 @@
         if (k === 'radar.pos') x = { cap: num(x.cap) ? x.cap : 30, risk: num(x.risk) ? x.risk : 2, lev: num(x.lev) ? x.lev : 5 };
         localStorage.setItem(k, JSON.stringify(x)); c++; }
       $('bk-msg').textContent = '已匯入 ' + c + ' 項，重新整理中…'; setTimeout(() => location.reload(), 700);
-    } catch (_) { $('bk-msg').textContent = '這不是盤面雷達的備份檔，沒有匯入。'; }
+    } catch (_) { $('bk-msg').textContent = '這不是 Radar 的備份檔，沒有匯入。'; }
   });
 
   let lastW = 0;
