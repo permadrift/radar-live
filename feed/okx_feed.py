@@ -1,5 +1,5 @@
 """儀表板自動更新用：從 OKX 公開資料算觀察名單、多時區訊號、強平地圖、實際強平、K 線。
-只讀公開行情，不下單、不需要任何金鑰。雲端排程每小時跑一次，輸出 feed_out/*.csv 再上傳到儀表板。
+只讀公開行情，不下單、不需要任何金鑰。雲端約每 10 分鐘跑一次，輸出 feed_out/*.csv 再上傳到儀表板。
 
 注意：回測（增補 111～113）用的是幣安資料。這裡用 OKX（雲端連不到幣安），OKX 的持倉量只有幣安的一部分，
 強平地圖是「OKX 持倉估計」。訊號標示照增補 113：只有「1h 空單回補→順勢做多」通過預登記的回測門檻，但還沒通過完整驗證，只供觀察；其他都只是提醒。
@@ -22,7 +22,7 @@ import numpy as np
 API = "https://www.okx.com/api/v5/"
 UA = {"User-Agent": "Mozilla/5.0 (dash-feed)"}
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "feed_out")
-TFS = [("5m", "5m"), ("15m", "15m"), ("1h", "1H"), ("4h", "4H"), ("1d", "1D")]
+TFS = [("5m", "5m"), ("15m", "15m"), ("1h", "1H"), ("4h", "4H"), ("1d", "1Dutc")]   # 日線從 UTC 0 點（台灣早上 8 點）開始，和 K 線圖一致
 G = math.log(1.0025)
 LEV = [(10, 0.35), (25, 0.30), (50, 0.20), (100, 0.15)]
 MIN_USD = 1e6                              # 24h 成交額 ≥ 100 萬美元才做詳細掃描（更小的幣只提供 K 線）
@@ -89,7 +89,39 @@ def rubik_series(ep, inst, period, pages=1, col=1):
     return t, np.array([m[k] for k in t])
 
 
-PMS = {"5m": 3e5, "1H": 36e5, "1D": 864e5}
+PMS = {"5m": 3e5, "1H": 36e5, "1Dutc": 864e5}
+TFMS = {"5m": 3e5, "15m": 9e5, "1h": 36e5, "4h": 144e5, "1d": 864e5}
+
+
+def oi_at_close(k_t, tf, s, period):
+    """每根已收盤 K 收盤當下的 OI。OKX 時間戳 t 的 OI 是 [t, t+週期) 結束時的值，最新一點還在變動，
+    所以收盤時間 T 要用時間戳 T−週期 那一點，不能直接拿最新一點（那會偷看到收盤後的變化）。"""
+    m = dict(zip((s[0] + PMS[period]).astype(np.int64).tolist(), s[1].tolist()))
+    v = np.array([m.get(int(x + TFMS[tf]), np.nan) for x in k_t])
+    ok = np.isfinite(v) & (v > 0)
+    if not ok.any() or not ok[-1]:
+        return None
+    i = len(v)
+    while i > 0 and ok[i - 1]:      # 只用從最新往回連續的一段，中間缺資料就停
+        i -= 1
+    return v[i:]
+
+
+def taker_by_bar(k_t, tf, s):
+    """把主動買賣量加總到每根已收盤 K（邊界和 K 線相同）；沒湊滿的 K 不算。"""
+    t, b, sl = s
+    w, per = TFMS[tf], np.diff(t).min() if len(t) > 1 else TFMS[tf]
+    need, last = round(w / per), int(k_t[-1])
+    g = {}
+    for x, bb, ss in zip(t, b, sl):
+        q = g.setdefault(int(x // w * w), [0.0, 0.0, 0])
+        q[0] += bb
+        q[1] += ss
+        q[2] += 1
+    ks = [x for x in sorted(g) if g[x][2] == need and x <= last]
+    if not ks or ks[-1] != last:
+        return None
+    return np.array([g[x][0] for x in ks]), np.array([g[x][1] for x in ks])
 
 
 def taker(inst, period):
@@ -109,8 +141,8 @@ def prank(hist, v, minp=20):
     return float(((h < v).sum() + 0.5 * (h == v).sum()) / len(h))
 
 
-def tf_feat(k, oi_t=None, oi_v=None, step=1, tk=None, tkstep=1):
-    """一個時區的特徵。k＝K 線；OI／主動量可用較細的週期合併（step／tkstep 根合一根）。"""
+def tf_feat(k, oi=None, tk=None):
+    """一個時區的特徵。k＝K 線；oi＝每根 K 收盤當下的 OI；tk＝每根 K 的主動買、賣量（都已對齊到 K 線）。"""
     c = k["c"]
     if len(c) < 40:
         return None
@@ -125,15 +157,12 @@ def tf_feat(k, oi_t=None, oi_v=None, step=1, tk=None, tkstep=1):
     f = {"ret": float(np.exp(r[-1]) - 1), "z": float(z), "ret4": float(np.exp(r4) - 1),
          "p_ar4": prank(a4[:-1], abs(r4)), "volx": float(v[-1] / med) if med > 0 else np.nan}
     f["oi4"] = f["p_oi4"] = f["tb"] = f["p_tb"] = np.nan
-    if oi_v is not None and len(oi_v) > 5 * step + 20:
-        o = oi_v[::-1][::step][::-1]
-        lo = np.log(o)
+    if oi is not None and len(oi) > 25:
+        lo = np.log(oi)
         d4 = lo[4:] - lo[:-4]
         f["oi4"], f["p_oi4"] = float(np.exp(d4[-1]) - 1), prank(d4[:-1], d4[-1])
-    if tk is not None and len(tk[0]) > tkstep * 25:
-        b, s = tk[1], tk[2]
-        n = len(b) // tkstep * tkstep
-        b, s = b[len(b) - n:].reshape(-1, tkstep).sum(1), s[len(s) - n:].reshape(-1, tkstep).sum(1)
+    if tk is not None and len(tk[0]) > 21:
+        b, s = tk
         ratio = np.where(b + s > 0, b / np.where(b + s > 0, b + s, 1), np.nan)
         f["tb"], f["p_tb"] = float(ratio[-1]), prank(ratio[:-1], ratio[-1])
     lab = []
@@ -248,7 +277,7 @@ def main():
         if x["instId"] in inst and x["last"]:
             usd = float(x["volCcy24h"]) * float(x["last"])
             if usd >= MIN_USD:
-                op = float(x["sodUtc0"]) if False else float(x["open24h"])
+                op = float(x["open24h"])
                 uni.append((x["instId"], usd, float(x["last"]), float(x["last"]) / op - 1 if op else np.nan))
     uni.sort(key=lambda u: -u[1])
     info = {u[0]: u for u in uni}
@@ -294,13 +323,13 @@ def main():
     def fetch(i):
         big, r = i in M, {}
         r["oi5"] = rubik_series("open-interest-history", i, "5m", 1, col=3)
-        r["oi1"] = rubik_series("open-interest-history", i, "1H", 4 if big else 1, col=3)
-        r["oi1d"] = rubik_series("open-interest-history", i, "1D", 1, col=3)
-        r["tk"] = taker(i, "5m"), taker(i, "1H"), taker(i, "1D")
+        r["oi1"] = rubik_series("open-interest-history", i, "1H", 4 if big else 2, col=3)
+        r["oi1d"] = rubik_series("open-interest-history", i, "1Dutc", 1, col=3)
+        r["tk"] = taker(i, "5m"), taker(i, "1H"), taker(i, "1Dutc")
         if big:
             r["ls1"] = [rubik_series(ep, i, "1H", 4 if n == 0 else 1) for n, ep in enumerate(EPS)]
             r["ls5"] = [rubik_series(ep, i, "5m", 1) for ep in EPS]
-            r["liq"] = real_liqs(i.replace("-SWAP", ""), float(inst[i]["ctVal"]), 30 if i[:4] in ("BTC-", "ETH-") else 12)
+            r["liq"] = real_liqs(i.replace("-SWAP", ""), float(inst[i]["ctVal"]), 90 if i[:4] in ("BTC-", "ETH-") else 40)
         return r
     with cf.ThreadPoolExecutor(10) as ex:
         F = dict(zip(S, ex.map(fetch, S)))
@@ -312,15 +341,14 @@ def main():
         sym = i.replace("-USDT-SWAP", "")
         oi5, oi1, oi1d = F[i]["oi5"], F[i]["oi1"], F[i]["oi1d"]
         tk5, tk1, tkd = F[i]["tk"]
-        src = {"5m": (oi5, 1, tk5, 1), "15m": (oi5, 3, tk5, 3), "1h": (oi1, 1, tk1, 1),
-               "4h": (oi1, 4, tk1, 4), "1d": (oi1d, 1, tkd, 1)}
+        src = {"5m": (oi5, "5m", tk5), "15m": (oi5, "5m", tk5), "1h": (oi1, "1H", tk1), "4h": (oi1, "1H", tk1), "1d": (oi1d, "1Dutc", tkd)}
         score, reasons, cells = 0.0, [], {}
         for tf, _ in TFS:
             k = K[i].get(tf)
             if not k:
                 continue
-            (ot, ov), st, tk, ts_ = src[tf]
-            f = tf_feat(k, ot, ov if len(ov) else None, st, tk if len(tk[0]) else None, ts_)
+            so, per, tk = src[tf]
+            f = tf_feat(k, oi_at_close(k["t"], tf, so, per) if len(so[0]) else None, taker_by_bar(k["t"], tf, tk) if len(tk[0]) else None)
             if not f:
                 continue
             star = tf == "1h" and "空單回補" in f["labels"]
@@ -353,10 +381,13 @@ def main():
                 prices, SL, SS, lL, lS, new, snaps = liqmap(k, ot, ov, rt, rv, snap_from=120 if big else None)
                 px = u[2]   # 現價用最新成交價（強平模型本身只用已收盤 K）
                 # 現價已經穿過的強平價一定已經被強平：空單強平價在現價下方、多單強平價在現價上方的都清掉
-                SS = np.where(prices < px, 0.0, SS)
-                SL = np.where(prices > px, 0.0, SL)
+                # 還沒收盤的這一小時插針掃過的也算（模型只用已收盤 K，不補這段會留下已經爆掉的堆）
+                lv1 = k.get("live") if k.get("live") and int(k["live"][0]) == int(k["t"][-1] + TFMS["1h"]) else None
+                hi_, lo_ = (max(px, lv1[2]), min(px, lv1[3])) if lv1 else (px, px)
+                SS = np.where(prices < hi_, 0.0, SS)
+                SL = np.where(prices > lo_, 0.0, SL)
                 for kk in new:
-                    new[kk] = (np.where(prices > px, 0.0, new[kk][0]), np.where(prices < px, 0.0, new[kk][1]))
+                    new[kk] = (np.where(prices > lo_, 0.0, new[kk][0]), np.where(prices < hi_, 0.0, new[kk][1]))
                 up = (prices > px) & (prices <= px * 1.05)
                 dn = (prices < px) & (prices >= px * 0.95)
                 S5, L5 = SS[up].sum(), SL[dn].sum()

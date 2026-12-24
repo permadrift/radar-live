@@ -8,7 +8,7 @@
   const api = (p) => fetch('https://www.okx.com/api/v5/' + p, { credentials: 'omit' }).then((r) => r.json()).then((j) => { if (j.code !== '0') throw new Error(j.msg); return j.data; });
   const toK = (a) => ({ t: +a[0], o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[7], live: a[8] !== '1' });
   const toRow = (coin, tf, a) => ({ sym: coin, tf, t: a[0], o: a[1], h: a[2], l: a[3], c: a[4], usd: a[7], live: a[8] === '1' ? '0' : '1' });
-  let key = null, coin = null, tf = null, metaAt = null, lastMsg = 0, tkOk = 0, price = 0, kBuf = null, timer = null;
+  let key = null, coin = null, tf = null, metaAt = null, lastMsg = 0, tkOk = 0, price = 0, kBuf = new Map(), timer = null;
 
   // ---- 狀態小圓點（標題旁） ----
   const badge = document.createElement('span'); badge.className = 'livebadge'; badge.innerHTML = '<i></i><b>連線中</b>';
@@ -21,22 +21,28 @@
   const flush = () => {
     timer = null;
     if (R.CH.busy && R.CH.busy()) { timer = setTimeout(flush, 300); return; }
-    if (R.CH.live) R.CH.live(kBuf, price);
+    // 收盤那根和下一根常在同一秒到，要照順序全部交給圖，不能只留最後一根（以前會漏畫收盤那根）
+    if (R.CH.live) { if (kBuf.size) [...kBuf.values()].sort((a, b) => a.t - b.t).forEach((k) => R.CH.live(k, price)); else R.CH.live(null, price); }
     if (price) { const e = document.getElementById('c-px'); if (e && R.S.coin === coin) e.textContent = R.fp(price); }
-    kBuf = null;
+    kBuf.clear();
   };
   const queue = () => { if (!timer) timer = setTimeout(flush, 1000); };
+
+  // 斷線期間少掉的 K 線：重新要一次最新 300 根補上
+  const refill = () => { if (R.CH.busy && R.CH.busy()) { setTimeout(refill, 500); return; } key = null; if (R.S && document.getElementById('chart-tab').classList.contains('on')) R.drawChart(); };
 
   // ---- WebSocket ----
   const sockets = {};
   const open = (name, url, onData) => {
-    let ws, ping, tries = 0;
+    let ws, ping, again = null, tries = 0, seen = 0, opened = false;
     const subs = new Map();
+    // 放掉舊連線：先拆掉它的回呼，才不會同時留著兩條
+    const drop = () => { clearTimeout(again); again = null; clearInterval(ping); if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; try { ws.close(); } catch (e) { /* 已經關了 */ } } };
     const connect = () => {
-      ws = new WebSocket(url);
-      ws.onopen = () => { tries = 0; if (subs.size) ws.send(JSON.stringify({ op: 'subscribe', args: [...subs.values()] })); ping = setInterval(() => ws.readyState === 1 && ws.send('ping'), 20000); };
-      ws.onmessage = (m) => { if (m.data === 'pong') return; lastMsg = Date.now(); const j = JSON.parse(m.data); if (j.data) onData(j.arg, j.data); };
-      ws.onclose = () => { clearInterval(ping); if (!document.hidden) setTimeout(connect, Math.min(15000, 1000 * 2 ** tries++)); };
+      drop(); seen = Date.now(); ws = new WebSocket(url);
+      ws.onopen = () => { tries = 0; seen = Date.now(); if (opened) refill(); opened = true; if (subs.size) ws.send(JSON.stringify({ op: 'subscribe', args: [...subs.values()] })); ping = setInterval(() => { if (Date.now() - seen > 50000) { if (!document.hidden) connect(); return; } if (ws.readyState === 1) ws.send('ping'); }, 20000); };   // 50 秒沒任何回應＝線已經斷了但瀏覽器還不知道，直接重連
+      ws.onmessage = (m) => { seen = Date.now(); if (m.data === 'pong') return; lastMsg = seen; let j; try { j = JSON.parse(m.data); } catch (e) { return; } if (j.data) onData(j.arg, j.data); };
+      ws.onclose = () => { clearInterval(ping); if (!document.hidden) again = setTimeout(connect, Math.min(15000, 1000 * 2 ** tries++)); };
     };
     const S = {
       set(list) {
@@ -45,7 +51,7 @@
         subs.clear(); list.forEach((a) => subs.set(JSON.stringify(a), a));
         if (ws && ws.readyState === 1 && list.length) ws.send(JSON.stringify({ op: 'subscribe', args: list }));
       },
-      wake() { if (!ws || ws.readyState > 1) { tries = 0; connect(); } },
+      wake() { if (!ws || ws.readyState > 1 || Date.now() - seen > 50000) { tries = 0; connect(); } },
     };
     connect(); sockets[name] = S; return S;
   };
@@ -55,7 +61,7 @@
   const biz = open('biz', 'wss://ws.okx.com/ws/v5/business', (arg, data) => {
     if (arg.instId !== inst(coin) || arg.channel !== 'candle' + BAR[tf]) return;
     for (const a of data) {
-      kBuf = toK(a);
+      const k = toK(a); kBuf.set(k.t, k);
       const rows = R.D.candles; const r = rows && rows.findLast ? rows.findLast((x) => x.sym === coin && x.tf === tf) : null;
       const row = toRow(coin, tf, a);
       if (r && r.t === row.t) Object.assign(r, row); else if (r && +row.t > +r.t) rows.push(row);
@@ -76,7 +82,7 @@
   // ---- 換幣／換時區：先用 REST 補齊最新 300 根，再訂閱 ----
   window.RADAR_onDraw = (c, t) => {
     const k = c + '|' + t; if (k === key) return;
-    key = k; coin = c; tf = t; price = 0; kBuf = null; R.CH.fail = false;
+    key = k; coin = c; tf = t; price = 0; kBuf.clear(); R.CH.fail = false;
     pub.set([{ channel: 'tickers', instId: inst(c) }]);
     biz.set([{ channel: 'candle' + BAR[t], instId: inst(c) }]);
     api(`market/candles?instId=${inst(c)}&bar=${BAR[t]}&limit=300`).then((d) => {
@@ -168,7 +174,7 @@
 
   // ---- 雲端資料（強平地圖、名單）有新版就重新載入 ----
   const checkMeta = () => fetch('data/meta.json', { cache: 'no-cache' }).then((r) => r.json()).then((m) => {
-    if (metaAt && m.at !== metaAt && !(R.CH.busy && R.CH.busy())) { key = null; R.loadAll().catch(() => {}); }
+    if (metaAt && m.at !== metaAt) { if (R.CH.busy && R.CH.busy()) return; key = null; R.loadAll().catch(() => {}); }   // 手指正在圖上：先不換，也不記成「看過了」，下一分鐘再試
     metaAt = m.at;
   }).catch(() => {});
   checkMeta(); setInterval(checkMeta, 60000);

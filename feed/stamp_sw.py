@@ -5,7 +5,7 @@ files = {}
 for root, _, names in os.walk(d):
     for n in sorted(names):
         p = os.path.join(root, n); r = os.path.relpath(p, d).replace(os.sep, "/")
-        if r == "sw.js" or r.startswith(("data/", "quiz/")) or r in ("icons/icon-512.png", "icons/maskable-512.png"):
+        if r == "sw.js" or r.startswith(("data/", "quiz/", "fonts/")) or r in ("icons/icon-512.png", "icons/maskable-512.png"):
             continue
         files[r] = hashlib.sha256(open(p, "rb").read()).hexdigest()
 p = os.path.join(d, "sw.js"); s = open(p, encoding="utf-8").read()

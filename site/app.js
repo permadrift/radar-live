@@ -1,5 +1,5 @@
 // Permadrift Radar: watchlist, interactive liquidation chart, multi-timeframe grid, liquidation ranking.
-// Data: data/*.csv written hourly by dash_feed/okx_feed.py (OKX public market data).
+// Data: data/*.csv written about every 10 minutes by dash_feed/okx_feed.py (OKX public market data).
 {
   const RED = '#ec4647', BLUE = '#338ced';
   const TFS = ['5m', '15m', '1h', '4h', '1d'];
@@ -118,7 +118,7 @@
       S.coin = sym; S.zt = null; store.set('coin', sym);
       renderChips(); renderCoinHead(); go('chart'); drawChart();
     } else {
-      S.mf = 'all'; press($('mtf-f'), 'f', 'all'); S.hl = sym; renderMtf(); go('mtf');
+      S.mf = 'all'; press($('mtf-f'), 'f', 'all'); S.mark = sym; renderMtf(); go('mtf');
       requestAnimationFrame(() => { const r = document.querySelector('[data-row="' + CSS.escape(sym) + '"]'); if (r) r.scrollIntoView({ block: 'center' }); });
     }
   };
@@ -126,7 +126,7 @@
 
   // ---------- coin chips ----------
   const renderChips = () => {
-    const box = $('coins'); box.replaceChildren();
+    const box = $('coins'), keep = box.dataset.on === S.coin ? box.scrollLeft : null; box.replaceChildren();
     const pick = el('button', 'chip pick'); pick.type = 'button'; pick.id = 'pick-open'; pick.setAttribute('aria-expanded', $('picker').hidden ? 'false' : 'true');
     pick.append(el('b', null, '全部幣'), el('span', null, D.coins.length + ' 個 ▾'));
     pick.addEventListener('click', () => { const pk = $('picker'); pk.hidden = !pk.hidden; pick.setAttribute('aria-expanded', pk.hidden ? 'false' : 'true'); if (!pk.hidden) { renderPick(); if (window.innerWidth > 700) $('pk-q').focus(); } });
@@ -141,7 +141,7 @@
       b.addEventListener('click', () => openCoin(r.symbol));
       box.appendChild(b);
     });
-    const on = box.querySelector('[aria-pressed=true]'); if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.clientWidth) / 2;
+    box.dataset.on = S.coin; const on = box.querySelector('[aria-pressed=true]'); if (keep != null) box.scrollLeft = keep; else if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.clientWidth) / 2;
   };
 
   // ---------- picker: every USDT perpetual on OKX ----------
@@ -385,6 +385,8 @@
   };
   $('drawbar').addEventListener('click', onTool); $('sheet').addEventListener('click', (e) => { if (e.target.closest('#dr-more')) onTool(e); });
   dock();
+  // computers: the four numbers go to the empty column on the right, so the chart starts higher
+  { const wide = window.matchMedia('(min-width:1000px)'), mark = document.createComment('kpis'); $('c-kpis').before(mark); const put = () => (wide.matches ? $('c-why').before($('c-kpis')) : mark.after($('c-kpis'))); put(); wide.addEventListener('change', put); }
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'Delete' || e.key === 'Backspace') && DR.sel && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $('dr-del').click(); }
     if (e.key === 'Escape' && (DR.tool || DR.sel)) { DR.tool = null; DR.sel = null; DR.pend = null; drUI(); if (CH.redraw) CH.redraw(); }
@@ -558,7 +560,7 @@
     const gA = layer(0), svgB = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'back').attr('aria-hidden', 'true'), gB = layer(1);
     let COL = {};
     const colors = () => { const q = el('i'); q.style.display = 'none'; box.appendChild(q); const get = (v) => { q.style.color = `var(${v})`; return getComputedStyle(q).color; };
-      COL = { up: get('--up'), dn: get('--dn'), edge: get('--edge'), panel: get('--panel'), mute: get('--mute'), line: get('--line'), hot: get('--hot'), '--lv': get('--lv'), '--lvw': get('--lvw'), '--lvm': get('--lvm'), '--lvc': get('--lvc'), f: getComputedStyle(box).fontFamily }; q.remove(); };
+      COL = { up: get('--up'), dn: get('--dn'), edge: get('--edge'), panel: get('--panel'), mute: get('--mute'), lsa: get('--lsa'), line: get('--line'), hot: get('--hot'), '--lv': get('--lv'), '--lvw': get('--lvw'), '--lvm': get('--lvm'), '--lvc': get('--lvc'), f: getComputedStyle(box).fontFamily }; q.remove(); };
     colors();
     const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'front');
     const uid = 'c' + Math.random().toString(36).slice(2, 7);
@@ -621,6 +623,8 @@
       $('golast').hidden = lastT <= b;
       return more;
     };
+    // lowest and highest price since the cloud worked out the map: piles inside that range are already gone
+    const swept = () => { let lo = px, hi = px; const rows = window.RADAR_15m ? window.RADAR_15m(coin) : null, t0 = DATA_AT ? Math.floor(+DATA_AT / 36e5) * 36e5 : Infinity; if (rows) for (let i = rows.length - 1; i >= 0 && rows[i].t >= t0; i--) { if (rows[i].l < lo) lo = rows[i].l; if (rows[i].h > hi) hi = rows[i].h; } return [lo, hi]; };
     const paint = (ya, yb, yt) => {
       const bw = (VW.b - VW.a) / cw, X = (t) => (t - VW.a) / bw, kY = (pBot - mt) / (VW.hi - VW.lo), Y = (p) => pBot - (p - VW.lo) * kY;
       const cwid = Math.max(1.5, bar / bw * 0.72), px1 = 1 / dpr, sn = (v) => Math.round(v * dpr) / dpr;   // snap to device pixels: crisp edges
@@ -665,7 +669,7 @@
         if (bwd > ww) g2.rect((xw - (bwd - ww) / 2) / dpr, y1, bwd / dpr, h);
       }
       if (mw) clip(g2, cw + ax, 0, mw, pBot, () => {
-        const inR = bins.filter((q) => q.p >= ya && q.p <= yb), mmax = d3.max(inR, (q) => Math.max(q.l, q.s)) || 1; g2.globalAlpha = 0.85;
+        const [sLo, sHi] = swept(), inR = bins.filter((q) => q.p >= ya && q.p <= yb && !(q.l > 0 ? q.p > sLo : q.p < sHi)), mmax = d3.max(inR, (q) => Math.max(q.l, q.s)) || 1; g2.globalAlpha = 0.85;
         for (const q of inR) { const y = Y(q.p * 1.00125); g2.fillStyle = q.l > 0 ? RED : BLUE; g2.fillRect(cw + ax + 2, y, (mw - 6) * Math.max(q.l, q.s) / mmax, Math.max(1, Y(q.p / 1.00125) - y - 0.5)); }
       });
       CH.stats = { cw, candles: vis.length, painted: (CH.stats ? CH.stats.painted : 0) + 1 };
@@ -772,7 +776,7 @@
       const pd = (hi - lo) * 0.12 || 0.05; yl.domain([lo - pd, hi + pd]);
       g.save(); g.beginPath(); g.rect(0, pBot, cw, H - mb - pBot); g.clip(); g.lineJoin = 'round';
       if (yl.domain()[0] < 1 && yl.domain()[1] > 1) { g.globalAlpha = 0.6; g.strokeStyle = COL.mute; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(0, yl(1)); g.lineTo(cw, yl(1)); g.stroke(); g.setLineDash([]); }
-      for (const [k, c, w, al] of [['a', '#7fb0e8', 1.3, 0.9], ['p', COL.hot, 1.5, 1]]) { g.globalAlpha = al; g.strokeStyle = c; g.lineWidth = w; g.beginPath(); let on = false; for (const d of vis) { if (!isFinite(d[k])) { on = false; continue; } if (on) g.lineTo(zx(d.t), yl(d[k])); else { g.moveTo(zx(d.t), yl(d[k])); on = true; } } g.stroke(); }
+      for (const [k, c, w, al] of [['a', COL.lsa, 1.3, 0.9], ['p', COL.hot, 1.5, 1]]) { g.globalAlpha = al; g.strokeStyle = c; g.lineWidth = w; g.beginPath(); let on = false; for (const d of vis) { if (!isFinite(d[k])) { on = false; continue; } if (on) g.lineTo(zx(d.t), yl(d[k])); else { g.moveTo(zx(d.t), yl(d[k])); on = true; } } g.stroke(); }
       g.restore(); g.save(); type(g, 10, 400, COL.mute, 'left');
       for (const v of yl.ticks(2).filter((v, i, z) => !i || Math.abs(yl(v) - yl(z[i - 1])) >= 12)) g.fillText(v.toFixed(2), cw + 6, yl(v) + 4);
       g.restore(); lsText(vis[vis.length - 1]);
@@ -1176,7 +1180,7 @@
       if (k) {
         const L = cd[cd.length - 1];
         if (k.t === L.t) Object.assign(L, k);
-        else if (k.t > L.t) { const atEnd = $('golast').hidden; const st = k.t - L.t; cd.push(k); lastT = k.t; CH.last = VW.end = lastT; if (atEnd) { VW.a += st; VW.b += st; } }
+        else if (k.t > L.t) { L.live = false; const atEnd = $('golast').hidden; const st = k.t - L.t; cd.push(k); lastT = k.t; CH.last = VW.end = lastT; if (atEnd) { VW.a += st; VW.b += st; } }
       }
       if (P.size) return;
       sched(); if (k && !$('pospanel').hidden) renderPos();
@@ -1184,7 +1188,7 @@
     };
     // older candles arrived while scrolling back
     CH.prepend = (rows) => { const add = rows.filter((r) => r.t < cd[0].t); if (!add.length) return; cd.unshift(...add); if (!P.size || mode === 'pan' || mode === 'pinch') sched(); };
-    CH.busy = () => P.size > 0;
+    CH.busy = () => P.size > 0; CH.tail = (k) => cd.slice(-k).map((d) => ({ ...d }));
     draw();
     legend(cd[cd.length - 1], null); renderPos();
   };
@@ -1276,7 +1280,7 @@
     const top = Math.max(1, ...D.hot.map((r) => n(r.score)));
     if (!rows.length) { $('cards-more').hidden = true; $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣'; box.appendChild(el('p', 'empty', S.f === 'fav' ? '還沒有收藏。在卡片上按「☆ 收藏」。' : '目前沒有符合的幣。')); return; }
     const all = rows.length, rows0 = rows.filter((r) => r.reasons).length; if (all > S.max) rows = rows.slice(0, S.max);
-    $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣，有狀況的 ' + rows0 + ' 個' + (all > rows0 ? '，其他 ' + (all - rows0) + ' 個' : '');
+    $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣，下面列出 ' + all + ' 個，其中 ' + rows0 + ' 個有狀況';
     $('cards-more').hidden = all <= S.max; $('cards-more').textContent = '再顯示 ' + Math.min(30, all - S.max) + ' 個（還有 ' + (all - S.max) + ' 個）';
     rows.forEach((r) => {
       const quiet = !r.reasons || (n(r.score) < 1 && !/★|異常|強平堆/.test(r.reasons)), ran = ranOf(r), c = el('article', 'card' + (quiet ? ' slim' : r.reasons.includes('★') ? ' star' : ''));
@@ -1317,7 +1321,7 @@
     if (!order.length) { const td = tb.insertRow().insertCell(); td.colSpan = 6; td.className = 'empty'; td.textContent = S.mf === 'fav' ? '還沒有收藏。' : '沒有符合的幣。'; return; }
     order.forEach((s) => {
       const tr = tb.insertRow(); tr.dataset.row = s;
-      if (S.hl === s) tr.style.outline = '2px solid var(--hot)';
+      if (S.mark === s) tr.style.outline = '2px solid var(--hot)';
       const c0 = tr.insertCell(); c0.className = 'c'; const b = el('button', null, (S.fav.has(s) ? '★ ' : '') + s); b.type = 'button'; b.addEventListener('click', () => openCoin(s)); c0.appendChild(b);
       TFS.forEach((t) => {
         const r = by[s][t], td = tr.insertCell();
@@ -1330,7 +1334,7 @@
       });
     });
   };
-  $('mtf-f').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; S.mf = b.dataset.f; S.hl = null; press($('mtf-f'), 'f', S.mf); renderMtf(); });
+  $('mtf-f').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; S.mf = b.dataset.f; S.mark = null; press($('mtf-f'), 'f', S.mf); renderMtf(); });
 
   // ---------- liquidation ranking ----------
   const renderRank = () => {
@@ -1344,7 +1348,7 @@
     rows.forEach((r) => {
       const d = el('div', 'rk');
       const b = el('b', null, r.symbol); b.setAttribute('role', 'button'); b.tabIndex = 0; b.style.cursor = 'pointer';
-      b.addEventListener('click', () => openCoin(r.symbol)); b.addEventListener('keydown', (e) => { if (e.key === 'Enter') openCoin(r.symbol); });
+      b.addEventListener('click', () => openCoin(r.symbol)); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCoin(r.symbol); } });
       const l = el('div', 'l'), ri = el('div', 'r');
       const li = el('i'); li.style.width = (100 * L(r) / mx * 0.7) + '%';
       const rr = el('i'); rr.style.width = (100 * R(r) / mx * 0.7) + '%';
