@@ -18,7 +18,7 @@
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const money = (v) => { v = +v; if (!isFinite(v)) return '—'; const a = Math.abs(v);
     return a >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : v.toFixed(0); };
-  const pct = (v, d = 1) => (isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%' : '—');
+  const pct = (v, d = 1) => { if (!isFinite(v)) return '—'; const s = Math.abs(v).toFixed(d); return (+s ? (v > 0 ? '+' : '−') : '') + s + '%'; };
   const ud = (v) => (v > 0 ? 'u' : v < 0 ? 'd' : '');
   const fp = (v) => (isFinite(v) ? d3.format(',.6~g')(v) : '—');
   const pad = (x) => String(x).padStart(2, '0');
@@ -40,7 +40,7 @@
   // liquidation strip: 0 off, 1 narrow, 2 wide, or a share of the chart width chosen by dragging
   const okStrip = (v) => ([0, 1, 2].includes(v) || typeof v === 'number' && v >= 0.04 && v <= 0.36 ? v : 1);
   const S = { coin: /^[A-Z0-9]{1,20}$/.test(store.get('coin', 'BTC')) ? String(store.get('coin', 'BTC')) : 'BTC', tf: store.get('tf', '1h'), layer: 0, zt: null,
-    f: 'all', sort: 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', false) === true, tags: store.get('tags', false) === true, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, nyl: store.get('nyl', true) !== false, wml: store.get('wml', true) !== false, strip: okStrip(store.get('strip', 1)), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set([].concat(store.get('fav', [])).filter((s) => typeof s === 'string' && /^[A-Z0-9]{1,20}$/.test(s))) };
+    f: 'all', sort: ['major', 'score', 'up', 'dn'].includes(store.get('sort', 'major')) ? store.get('sort', 'major') : 'major', max: 30, dots: store.get('dots', false), heatOn: store.get('heat', true), lsOn: store.get('ls', true), ema: store.get('ema', false) === true, hl: store.get('hl', false) === true, tags: store.get('tags', false) === true, sess: store.get('sess', true) !== false, lvl: store.get('lvl', true) !== false, slv: store.get('slv', false) === true, nyl: store.get('nyl', true) !== false, wml: store.get('wml', true) !== false, strip: okStrip(store.get('strip', 1)), mag: store.get('mag', true), q: '', mf: 'flag', lf: 'real', fav: new Set([].concat(store.get('fav', [])).filter((s) => typeof s === 'string' && /^[A-Z0-9]{1,20}$/.test(s))) };
   if (store.get('ui', 0) < 17) { S.hl = false; store.set('hl', false); store.set('ui', 17); }
   const D = {};
   const mapCoins = new Set();
@@ -75,7 +75,7 @@
     coinIx.clear(); D.coins.forEach((r) => coinIx.set(r.symbol, r));
     if (!canChart(S.coin)) S.coin = liqsheet.length ? liqsheet[0].symbol : 'BTC';
     if ($('load')) $('load').remove();
-    renderChips(); renderPick(); renderCards(); renderMtf(); renderRank(); renderCoinHead();
+    renderChips(); renderPick(); renderPulse(); renderCards(); renderMtf(); renderRank(); renderCoinHead();
     if (LIVE && !D.candles) D.candles = [];
     route();
     const [candles, heat, liqreal, lsr] = await Promise.all(['candles', 'heat', 'liqreal', 'lsr'].map((x) => (LIVE && x === 'candles' ? D.candles : csv(x).catch(() => []))));
@@ -179,7 +179,7 @@
       headChg();
       $('c-oi').textContent = '24h 成交 ' + money(1e6 * n(c7.vol24_m)); $('c-kpis').replaceChildren();
       const hh = D.hot.find((x) => x.symbol === S.coin), pn = el('div', 'panel'); pn.style.marginTop = '16px';
-      if (hh && hh.reasons) pn.append(tagList(hh.reasons), advBox(hh.reasons)); else pn.append(el('p', 'hint', '這個幣沒有異常訊號。'));
+      if (hh && hh.reasons) pn.append(tagList(hh.reasons), advBox(hh.reasons, 99, ranOf(hh))); else pn.append(el('p', 'hint', '這個幣沒有異常訊號。'));
       pn.append(el('p', 'hint', '成交量較小，沒有算強平地圖和多空比，只有即時 K 線。流動性差，滑價會比大幣多。'));
       $('c-why').replaceChildren(pn); return;
     }
@@ -198,7 +198,7 @@
     const p = el('div', 'panel'); p.style.marginTop = '16px';
     const h3 = el('h3', null, '現在發生什麼、怎麼做'); h3.style.cssText = 'font:700 19px var(--fh);margin:0 0 12px;letter-spacing:-.01em';
     p.append(h3);
-    if (h && h.reasons) { p.appendChild(tagList(h.reasons)); const b = advBox(h.reasons); b.style.marginTop = '14px'; p.appendChild(b); }
+    if (h && h.reasons) { p.appendChild(tagList(h.reasons)); const b = advBox(h.reasons, 99, ranOf(h)); b.style.marginTop = '14px'; p.appendChild(b); }
     else p.appendChild(el('p', 'hint', '這個幣現在沒有異常訊號。'));
     w.appendChild(p);
   };
@@ -1193,7 +1193,7 @@
   if (window.ResizeObserver) new ResizeObserver(() => { if (!rz) rz = requestAnimationFrame(refit); }).observe($('kc')); else window.addEventListener('resize', refit);
 
   // ---------- what to do with a signal (based on backtest results, addenda 13/51/66/67/111/113) ----------
-  const advise = (reasons) => {
+  const advise = (reasons, ran) => {
     const R = String(reasons || '');
     const has = (re) => re.test(R);
     const out = [];
@@ -1202,7 +1202,10 @@
       lv = 'try';
       out.push('★ 1h 空單回補（還沒通過完整驗證，只供觀察）：回測做法是下一根 1h 開盤做多、抱 12 小時到時平倉。2024–26 年平均每筆 +1.7%～+2.7%（扣費後），但 2022 年是虧的、賺錢靠少數大行情，目前只在模擬，不是進場建議。');
     }
-    if (has(/異常漲/)) {
+    if (ran > 0.2) {
+      if (lv !== 'try') lv = 'no';
+      out.push('24 小時已漲 ' + Math.round(ran * 100) + '%，不要追：2021～2026 年的熱門幣漲超過 20% 後，再過 24 小時只有 36% 續漲，一半的情況跌超過 4.4%。也不要因此放空，偶爾會再暴漲。');
+    } else if (has(/異常漲/)) {
       if (lv !== 'try') lv = 'no';
       out.push('急漲後不要追多：回測追漲、賭回落都沒有優勢。真的想做，等回踩到前面突破位或結構低點守住再進，止損放在那個低點外。');
     }
@@ -1221,8 +1224,8 @@
     const name = { try: '只供觀察（模擬中）', no: '別追', watch: '觀察就好' }[lv];
     return { lv, name, lines: out };
   };
-  const advBox = (reasons, max = 99) => {
-    const A = advise(reasons);
+  const advBox = (reasons, max = 99, ran = 0) => {
+    const A = advise(reasons, ran);
     const box = el('div', 'adv');
     A.lines.slice(0, max).forEach((t, i) => {
       const p = el('p');
@@ -1250,6 +1253,19 @@
   };
   const FILT = { all: () => true, fav: (r) => S.fav.has(r.symbol), star: (r) => r.reasons.includes('★'), abn: (r) => r.reasons.includes('異常'),
     vol: (r) => r.reasons.includes('爆量'), oi: (r) => /回補|平倉|進場/.test(r.reasons), near: (r) => r.reasons.includes('強平堆') };
+  // market mood: how many of all coins are up over 24h (live.js refreshes this with every ticker update)
+  const renderPulse = () => {
+    const box = $('pulse'); if (!box || !D.coins) return;
+    const v = D.coins.map((r) => (r.chg24 === '' ? NaN : n(r.chg24))).filter(isFinite); box.hidden = v.length < 20; if (box.hidden) return;
+    const up = v.filter((x) => x > 0).length, dn = v.filter((x) => x < 0).length, sh = up / Math.max(1, up + dn), mid = 100 * d3.median(v);
+    const sum = (k) => 1e6 * d3.sum(D.liqsheet, (r) => n(r[k]) || 0), l = sum('real_long24'), s = sum('real_short24');
+    $('pl-mood').textContent = sh >= 0.65 ? '多數幣在漲' : sh <= 0.35 ? '多數幣在跌' : '漲跌各半';
+    $('pl-up').textContent = '漲 ' + up; $('pl-dn').textContent = '跌 ' + dn; $('pl-bar').style.width = (100 * sh).toFixed(1) + '%';
+    const m = $('pl-mid'); m.textContent = pct(mid); m.className = ud(mid);
+    $('pl-long').textContent = money(l); $('pl-short').textContent = money(s);
+  };
+  // hot coin (score ≥ 1, ≥ 5M traded) that already ran: same definition as the study behind the warning
+  const ranOf = (r) => { const c = coinOf(r.symbol) || r; return n(r.score) >= 1 && n(c.vol24_m) >= 5 ? n(c.chg24) || 0 : 0; };
   const renderCards = () => {
     const box = $('cards'); box.replaceChildren();
     let rows = D.hot.filter((r) => n(r.score) > 0 || S.fav.has(r.symbol) || (S.sort === 'major' && mrank(r.symbol) < 999)).filter(FILT[S.f]);
@@ -1263,25 +1279,26 @@
     $('cards-n').textContent = '掃描 ' + D.hot.length + ' 個幣，有狀況的 ' + rows0 + ' 個' + (all > rows0 ? '，其他 ' + (all - rows0) + ' 個' : '');
     $('cards-more').hidden = all <= S.max; $('cards-more').textContent = '再顯示 ' + Math.min(30, all - S.max) + ' 個（還有 ' + (all - S.max) + ' 個）';
     rows.forEach((r) => {
-      const quiet = !r.reasons, c = el('article', 'card' + (quiet ? ' slim' : r.reasons.includes('★') ? ' star' : ''));
+      const quiet = !r.reasons || (n(r.score) < 1 && !/★|異常|強平堆/.test(r.reasons)), ran = ranOf(r), c = el('article', 'card' + (quiet ? ' slim' : r.reasons.includes('★') ? ' star' : ''));
       const row = el('div', 'crow');
       const lv = coinOf(r.symbol) || r, pxe = el('span', 'px', fp(n(lv.price))), che = el('span', 'chg ' + ud(n(lv.chg24)), pct(100 * n(lv.chg24)));
       pxe.dataset.px = r.symbol; che.dataset.chg = r.symbol; row.append(el('h3', null, r.symbol), pxe, che);
       const fav = (long) => { const on = S.fav.has(r.symbol), f = el('button', 'fav', long ? (on ? '★ 已收藏' : '☆ 收藏') : on ? '★' : '☆'); f.type = 'button'; if (!long) f.setAttribute('aria-label', (on ? '取消收藏 ' : '收藏 ') + r.symbol); f.setAttribute('aria-pressed', on ? 'true' : 'false'); f.addEventListener('click', () => toggleFav(r.symbol)); return f; };
       const go_ = () => { const g = el('button', 'go', canChart(r.symbol) ? '看圖 →' : '看多時區 →'); g.type = 'button'; g.addEventListener('click', () => openCoin(r.symbol)); return g; };
-      if (quiet) { const a = el('div', 'acts'); a.append(fav(false), go_()); row.append(a); c.append(row); box.appendChild(c); return; }   // nothing going on: one line is enough
+      if (quiet) { const a = el('div', 'acts'); a.append(fav(false), go_()); row.append(a); c.append(row); if (r.reasons) c.append(el('p', 'mini', r.reasons.replace(/；/g, '・'))); box.appendChild(c); return; }   // nothing or only a weak sign: one line is enough
       const sc = el('div', 'score'); const bar = el('div', 'bar'); const fill = el('i'); fill.style.width = Math.round(100 * n(r.score) / top) + '%'; bar.appendChild(fill);
       sc.append(el('span', null, '分數 ' + n(r.score).toFixed(1)), bar);
       const tfs = el('div', 'tfs'); String(r.tf_flags || '00000').split('').forEach((f, i) => tfs.appendChild(el('span', f === '1' ? 'on' : '', TFS[i])));
       sc.appendChild(tfs);
       const acts = el('div', 'acts');
       acts.append(go_(), fav(true));
-      c.append(row, sc, tagList(r.reasons, 2), advBox(r.reasons, 1), acts);
+      c.append(row, sc, tagList(r.reasons, 2), advBox(r.reasons, 1, ran), acts);
       box.appendChild(c);
     });
   };
   $('filters').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; S.f = b.dataset.f; S.max = 30; press($('filters'), 'f', S.f); renderCards(); });
-  $('sorts').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (!b) return; S.sort = b.dataset.s; press($('sorts'), 's', S.sort); renderCards(); });
+  $('sorts').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (!b) return; S.sort = b.dataset.s; S.max = 30; store.set('sort', S.sort); press($('sorts'), 's', S.sort); renderCards(); });
+  press($('sorts'), 's', S.sort);
   $('cards-more').addEventListener('click', () => { S.max += 30; renderCards(); });
   $('q').addEventListener('input', (e) => { S.q = e.target.value.trim().toUpperCase(); renderCards(); });
 
@@ -1341,7 +1358,7 @@
 
   addEventListener('claude:export', (e) => {
     if (!D.hot) return;
-    e.detail.setRows('#cards', D.hot.map((r) => ({ '幣': r.symbol, '價格': r.price, '24h 漲跌': pct(100 * n(r.chg24)), '分數': r.score, '狀況': r.reasons, '怎麼做': advise(r.reasons).name + '：' + advise(r.reasons).lines.join(' ') })));
+    e.detail.setRows('#cards', D.hot.map((r) => ({ '幣': r.symbol, '價格': r.price, '24h 漲跌': pct(100 * n(r.chg24)), '分數': r.score, '狀況': r.reasons, '怎麼做': advise(r.reasons, ranOf(r)).name + '：' + advise(r.reasons, ranOf(r)).lines.join(' ') })));
   });
 
   // first load: keep trying by itself, and offer a button
@@ -1349,5 +1366,5 @@
     const again = () => { if (done) return; done = true; clearTimeout(t); window.removeEventListener('online', again); l.textContent = '資料載入中…'; first(); }; const t = setTimeout(again, 10000);
     b.addEventListener('click', again); window.addEventListener('online', again); l.replaceChildren(el('p', null, navigator.onLine === false ? '現在沒有網路，連上後會自動載入。' : '資料暫時連不上，會自動再試。'), b); });
   first();
-  window.RADAR = { levels, bigLevels, nyOff, sesOf, D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, headChg, renderPick, fp, pct, n };
+  window.RADAR = { levels, bigLevels, nyOff, sesOf, D, S, CH, TFMS, coinOf, ud, drawChart, loadAll, renderCoinHead, headChg, renderPick, renderPulse, fp, pct, n };
 }

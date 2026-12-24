@@ -8,12 +8,13 @@
   const api = (p) => fetch('https://www.okx.com/api/v5/' + p, { credentials: 'omit' }).then((r) => r.json()).then((j) => { if (j.code !== '0') throw new Error(j.msg); return j.data; });
   const toK = (a) => ({ t: +a[0], o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[7], live: a[8] !== '1' });
   const toRow = (coin, tf, a) => ({ sym: coin, tf, t: a[0], o: a[1], h: a[2], l: a[3], c: a[4], usd: a[7], live: a[8] === '1' ? '0' : '1' });
-  let key = null, coin = null, tf = null, metaAt = null, lastMsg = 0, price = 0, kBuf = null, timer = null;
+  let key = null, coin = null, tf = null, metaAt = null, lastMsg = 0, tkOk = 0, price = 0, kBuf = null, timer = null;
 
   // ---- 狀態小圓點（標題旁） ----
   const badge = document.createElement('span'); badge.className = 'livebadge'; badge.innerHTML = '<i></i><b>連線中</b>';
   const asof = document.getElementById('asofbox'); asof.parentNode.insertBefore(badge, asof);
-  const setBadge = () => { const ok = Date.now() - lastMsg < 15000; badge.classList.toggle('on', ok); badge.querySelector('b').textContent = ok ? '即時' : '連線中'; };
+  // 看圖頁看 K 線連線；其他頁的現價是 15～60 秒更新一次，更新成功就算即時
+  const setBadge = () => { const ok = Date.now() - lastMsg < 15000 || !document.getElementById('chart-tab').classList.contains('on') && Date.now() - tkOk < 80000; badge.classList.toggle('on', ok); badge.querySelector('b').textContent = ok ? '即時' : '連線中'; };
   setInterval(setBadge, 2000);
 
   // ---- 合併更新，最多每秒畫一次 ----
@@ -149,6 +150,7 @@
     if (Date.now() - lastTk < (open_ ? 15000 : 60000)) return;
     lastTk = Date.now();
     api('market/tickers?instType=SWAP').then((d) => {
+      tkOk = Date.now(); setBadge();
       for (const x of d) {
         if (!x.instId.endsWith('-USDT-SWAP')) continue;
         const r = R.coinOf(x.instId.slice(0, -10)); if (!r || !(+x.last > 0)) continue;
@@ -157,7 +159,7 @@
       }
       const put = (e, r) => { const v = R.n(r.chg24); e.textContent = R.pct(100 * v); e.classList.toggle('u', v > 0); e.classList.toggle('d', v < 0); };
       document.querySelectorAll('[data-chg]').forEach((e) => { const r = R.coinOf(e.dataset.chg); if (r) put(e, r); });
-      R.headChg();
+      R.headChg(); R.renderPulse();
       document.querySelectorAll('[data-px]').forEach((e) => { const r = R.coinOf(e.dataset.px); if (r) e.textContent = R.fp(R.n(r.price)); });
       const pl = document.getElementById('pk-list'); if (!pick.hidden) { const y = pl.scrollTop; R.renderPick(); pl.scrollTop = y; }
     }).catch(() => {});

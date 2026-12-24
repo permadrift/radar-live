@@ -353,6 +353,11 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
 #newver{position:fixed;z-index:95;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));min-height:44px;padding:0 20px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;box-shadow:var(--lift)}
 .load .morebtn{margin-top:14px;min-height:44px;padding:0 22px}
 /* a coin with nothing going on takes one line */
+.pulse{background:linear-gradient(180deg,var(--ptop),var(--panel));border:1px solid var(--edge);box-shadow:var(--lift);border-radius:18px;padding:14px 16px;margin:0 0 18px;max-width:640px}.pl-top{display:flex;align-items:baseline;gap:12px}.pl-top b{font-size:17px;margin-right:auto}.pl-top span{font-size:14px;font-variant-numeric:tabular-nums}.pl-track{height:6px;border-radius:3px;background:var(--dn);overflow:hidden;margin:10px 0 12px}.pl-track i{display:block;height:100%;background:var(--up);border-right:2px solid var(--panel)}
+.pulse dl{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:10px;margin:0}.pulse dt{font-size:12px;color:var(--mute)}.pulse dd{margin:2px 0 0;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.pulse{padding:10px 14px;margin-bottom:14px;border-radius:16px}.pl-top b{font-size:15px}.pl-top span{font-size:13px}.pl-track{margin:7px 0 6px;height:5px}.pulse dl{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between}.pulse dl div{display:flex;gap:5px;align-items:baseline}.pulse dd{margin:0;font-size:13px}#watch-tab .sub{margin-bottom:12px}}
+@media(max-width:360px){.slim .px{display:none}}
+.slim .mini{margin:0 0 4px;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card.slim{padding:8px 8px 8px 16px;justify-content:center}.slim .crow .chg{min-width:4.2em;text-align:right}.slim .acts{gap:6px}.slim .acts button{flex:none;min-height:40px;padding:0 12px;white-space:nowrap}.slim .acts .fav{width:42px;padding:0;font-size:17px}
 .grid td.c{padding:0 0 0 8px}.grid td.c button{display:block;width:100%;min-height:44px;text-align:left}
 @media(max-width:899px){body:not(.chartfull) .chartpanel{display:flex;flex-direction:column}.chartpanel>*{min-width:0}body:not(.chartfull) .chartpanel>.kpis{order:9;margin:14px 0 0}}
@@ -461,7 +466,12 @@ body.chartfull.fullpos .chartpanel>.pospanel{background:var(--panel)!important}b
 
   <section class="tab" id="watch-tab" data-tab="watch">
     <h2>現在值得看的幣</h2>
-    <p class="sub">分數越高、越多時區同時有狀況。金色★在部分年份的回測有賺，但 2022 年虧損，還沒通過完整驗證，只供觀察。每張卡下面有「怎麼做」。</p>
+    <p class="sub">分數高＝正在大動，不代表會漲或會跌。金色★還在驗證，只供觀察。</p>
+    <div class="pulse" id="pulse" hidden>
+      <div class="pl-top"><b id="pl-mood"></b><span class="u" id="pl-up"></span><span class="d" id="pl-dn"></span></div>
+      <div class="pl-track" aria-hidden="true"><i id="pl-bar"></i></div>
+      <dl><div><dt>24h 中位數</dt><dd id="pl-mid"></dd></div><div><dt>多單強平</dt><dd id="pl-long"></dd></div><div><dt>空單強平</dt><dd id="pl-short"></dd></div></dl>
+    </div>
     <div class="tools">
       <input id="q" type="search" placeholder="找幣，例如 SOL" autocomplete="off" inputmode="search" aria-label="找幣">
       <div class="filters" id="filters" role="group" aria-label="篩選">
