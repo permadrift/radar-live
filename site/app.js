@@ -445,7 +445,7 @@
     e.target.blur(); renderPos(); if (CH.redraw) CH.redraw(); }));
 
   // ---------- backup: move favourites, drawings and settings to another device or address ----------
-  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|tags|sess|lvl|slv|wml|nyl|strip|tpl|tfs)$/;
+  const KEEP = /^radar\.(draw\.[A-Z0-9]{1,20}|fav|pos|mode|drawColor|toolColor|toolStyle|ls|heat|dots|mag|ema|hl|tags|sess|lvl|slv|wml|nyl|strip|tpl|tfs|quiz)$/;
   $('bk-out').addEventListener('click', () => {
     const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (KEEP.test(k)) o[k] = localStorage.getItem(k); }
     const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'radar', v: 1, data: o })], { type: 'application/json' })); a.download = 'radar-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);

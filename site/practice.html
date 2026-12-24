@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>盲測練習場｜Radar</title>
+<meta name="description" content="用真實歷史 K 線練習下單，測出自己看圖有沒有優勢">
+<script src="boot.js"></script>
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#121214">
+<style>
+:root{color-scheme:dark;--bg:#121214;--panel:#1c1c1f;--panel2:#252529;--well:#141416;--edge:rgba(255,255,255,.08);--ink:#ecebe6;--mute:#a19f9a;--line:#26262b;--hot:#cfa95c;--up:#4fc28b;--dn:#f0686a;--blue:#6d9bf0;--on:#121214;
+ --f:-apple-system,"SF Pro Text",Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+:root[data-os=other]{--f:Inter,"Noto Sans TC","Microsoft JhengHei",sans-serif}
+:root[data-mode=day]{color-scheme:light;--bg:#eceae6;--panel:#faf9f7;--panel2:#efece7;--well:#f3f1ed;--edge:rgba(0,0,0,.1);--ink:#1c1c1e;--mute:#625f5a;--line:#e2dfd9;--hot:#80622f;--up:#0f8a5a;--dn:#cf3b3b;--blue:#2f62d6;--on:#fff}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--f);font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+header{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));border-bottom:1px solid var(--edge)}
+header a{color:var(--mute);text-decoration:none;min-height:40px;display:flex;align-items:center;padding-right:4px;white-space:nowrap}
+header h1{font-size:17px;margin:0;font-weight:700;white-space:nowrap}
+header .n{margin-left:auto;color:var(--mute);font-size:13px;white-space:nowrap}
+.pill{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--edge);background:var(--panel2);white-space:nowrap}
+.bar{display:flex;gap:6px;align-items:center;padding:6px max(10px,env(safe-area-inset-right)) 6px max(10px,env(safe-area-inset-left));overflow-x:auto;scrollbar-width:none;flex:none}
+.bar::-webkit-scrollbar{display:none}
+.bar button{flex:none;min-height:38px;min-width:42px;padding:0 10px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--mute);font-size:14px}
+.bar button[aria-pressed=true]{background:var(--panel2);border-color:var(--edge);color:var(--ink);font-weight:650}
+.bar .sep{flex:none;width:1px;height:20px;background:var(--edge);margin:0 2px}
+main{flex:1;min-height:0;display:flex}
+#box{position:relative;overflow:hidden;flex:1;min-height:0;background:var(--well)}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:crosshair}
+#ohlc{position:absolute;left:10px;top:6px;font-size:12px;color:var(--mute);pointer-events:none;white-space:nowrap}
+#tip{position:absolute;left:50%;top:30px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:6px 12px;font-size:13px;max-width:92%;text-align:center}
+#auto{position:absolute;right:66px;bottom:30px;min-height:36px;border-radius:9px;border:1px solid var(--edge);background:var(--panel);padding:0 12px;font-size:13px}
+#panel{flex:none;background:var(--panel);border-top:1px solid var(--edge);padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));max-height:52vh;overflow-y:auto}
+.row{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.row+.row{margin-top:8px}
+.b{flex:1 1 0;min-height:46px;border-radius:11px;border:1px solid var(--edge);background:var(--panel2);font-weight:600;padding:0 10px;white-space:nowrap}
+.b.long{background:var(--up);color:var(--on);border-color:transparent}.b.short{background:var(--dn);color:var(--on);border-color:transparent}.b.go{background:var(--ink);color:var(--bg);border-color:transparent}
+.b:disabled{opacity:.4;cursor:default}
+.msg{margin:0 0 8px;font-size:14px;color:var(--mute)}.msg b{color:var(--ink)}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 8px}
+.kv div{font-size:12px;color:var(--mute);line-height:1.35}.kv b{display:block;font-size:16px;color:var(--ink);font-weight:650;white-space:nowrap}
+.up{color:var(--up)!important}.dn{color:var(--dn)!important}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 8px}.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:38px;padding:0 12px;border-radius:999px;border:1px solid var(--edge);background:transparent;font-size:13px;color:var(--mute)}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:650}
+.big{font-size:26px;font-weight:700;line-height:1.2;margin:0}
+#shade{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:5}
+#dlg{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94vw);max-height:88vh;max-height:88dvh;overflow-y:auto;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:18px}
+#dlg h2{margin:0 0 6px;font-size:20px}#dlg h3{margin:18px 0 6px;font-size:15px}
+#dlg p{margin:0 0 10px;color:var(--mute)}#dlg p b,#dlg li b{color:var(--ink)}
+#dlg ol,#dlg ul{margin:0 0 12px;padding-left:20px;color:var(--mute)}#dlg li{margin:5px 0}
+#dlg .x{float:right;min-height:40px;min-width:44px;border:0;background:var(--panel2);border-radius:10px}
+.verdict{background:var(--well);border-radius:12px;padding:12px 14px;margin:0 0 12px}.verdict b{display:block;font-size:16px}.verdict span{color:var(--mute);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}th{font-weight:500;color:var(--mute);text-align:right;padding:6px 4px;font-size:12px}th:first-child,td:first-child{text-align:left}td{text-align:right;padding:7px 4px;border-top:1px solid var(--edge)}
+.tbl{overflow-x:auto}
+svg.eq{width:100%;height:120px;display:block;background:var(--well);border-radius:12px}
+@media(min-width:900px){#panel{padding-left:24px;padding-right:24px}.row.act{max-width:760px}.kv{max-width:760px}}
+@media(max-height:520px) and (orientation:landscape){body{flex-direction:row;flex-wrap:wrap;align-content:stretch}header{width:100%;padding-top:4px;padding-bottom:4px}.bar{width:100%;padding-top:2px;padding-bottom:2px}main{flex:1 1 55%;height:calc(100dvh - 104px)}#panel{width:42%;max-height:none;height:calc(100dvh - 104px);border-top:0;border-left:1px solid var(--edge)}.kv{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header><a href="./#chart" aria-label="回到雷達">‹ 雷達</a><h1>盲測練習場</h1><span class="n" id="cnt"></span><button class="pill" id="b-stat" type="button">成績</button></header>
+<div class="bar" role="group" aria-label="圖表工具">
+  <button data-tf="900" type="button">15分</button><button data-tf="3600" type="button">1時</button><button data-tf="14400" type="button">4時</button><button data-tf="86400" type="button">日</button>
+  <span class="sep"></span>
+  <button data-tool="h" type="button">水平線</button><button data-tool="t" type="button">趨勢線</button><button data-tool="r" type="button">矩形</button><button id="b-del" type="button">清除畫線</button>
+  <span class="sep"></span>
+  <button id="b-lv" type="button" aria-pressed="false">關鍵價</button><button id="b-ma" type="button" aria-pressed="false">均線</button><button id="b-help" type="button">說明</button>
+</div>
+<main><div id="box"><canvas id="cv" role="img" aria-label="K 線圖"></canvas><div id="ohlc"></div><div id="tip" hidden></div><button id="auto" type="button" hidden>回到最新</button></div></main>
+<section id="panel"></section>
+<div id="shade" hidden></div><div id="dlg" role="dialog" aria-modal="true" tabindex="-1" hidden></div>
+<script src="practice-core.js"></script>
+<script src="practice.js"></script>
+</body>
+</html>
